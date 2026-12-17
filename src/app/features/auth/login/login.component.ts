@@ -11,6 +11,7 @@ import { CardModule } from 'primeng/card';
 import { LanguageService } from '../../../core/services/language.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
+import { ProfessionalAccessService, professionalDestination, safeProfessionalRedirect } from '../../../core/services/professional-access.service';
 
 @Component({
   selector: 'app-login',
@@ -25,6 +26,7 @@ import { ErrorAlertComponent } from '../../../shared/components/error-alert/erro
 })
 export class LoginComponent implements OnInit {
   private team=inject(TeamService);
+  private access=inject(ProfessionalAccessService);
   private fb = inject(FormBuilder);
   private authService = inject(AuthService);
   private router = inject(Router);
@@ -51,6 +53,29 @@ export class LoginComponent implements OnInit {
       this.location.back();
     }
   }
+  /*
+   * Professionnel : destination choisie d'après la classification vérifiée par le serveur.
+   * Le retour demandé n'est suivi que s'il s'agit d'une route professionnelle interne ;
+   * sa garde vérifie ensuite le type. Aucun repli vers l'espace indépendant.
+   */
+  private async openProfessionalSpace(redirect: string | null): Promise<void> {
+    const result = await this.access.resolve();
+    const destination = professionalDestination(result);
+    if (!destination) {
+      this.errorMessage.set(result === 'ERROR'
+        ? 'Impossible de vérifier votre espace professionnel. Vérifiez votre connexion puis réessayez.'
+        : result === 'TEAM_AUTH_REQUIRED'
+          ? 'Votre accès équipe n’a pas pu être vérifié. Reconnectez-vous.'
+          : 'Votre session professionnelle n’a pas pu être ouverte. Reconnectez-vous.');
+      return;
+    }
+    if (result === 'INDEPENDENT') {
+      const join = await firstValueFrom(this.team.joinStatus());
+      if (join?.status === 'PENDING') { await this.router.navigateByUrl('/team?mode=join'); return; }
+    }
+    await this.router.navigateByUrl(safeProfessionalRedirect(redirect) ?? destination);
+  }
+
   onSubmit() {
     if(this.isLoading())return;
     if (this.loginForm.invalid) {
@@ -65,14 +90,13 @@ export class LoginComponent implements OnInit {
     }).subscribe({
       next: async (response) => {
         try {
-          if(this.team.session()?.hasTeam){await firstValueFrom(this.team.me());await this.router.navigateByUrl(this.team.professionalHome());return;}
+          const redirect=this.route.snapshot.queryParamMap.get('redirect');
+          if(response.role==='BARBER'){await this.openProfessionalSpace(redirect);return;}
           const join=await firstValueFrom(this.team.joinStatus());
           if(join?.status==='PENDING'){await this.router.navigateByUrl('/team?mode=join');return;}
-          const redirect=this.route.snapshot.queryParamMap.get('redirect');
           if(response.role==='CLIENT'&&redirect&&/^\/centres\/[1-9]\d*$/.test(redirect)){await this.router.navigateByUrl(redirect,{replaceUrl:true});return;}
-          if(response.role==='BARBER'&&(redirect==='/establishment/setup'||redirect==='/team?mode=join')){await this.router.navigateByUrl(redirect);return;}
           if(response.role==='ADMIN'){await this.router.navigate(['/admin/dashboard']);return;}
-          await this.router.navigate([response.role==='BARBER'?'/barber/dashboard':'/']);
+          await this.router.navigate(['/']);
         } catch(error:any){this.errorMessage.set(error?.error?.message||'Impossible de charger votre espace professionnel. Réessayez.');}
         finally{this.isLoading.set(false);}
       },

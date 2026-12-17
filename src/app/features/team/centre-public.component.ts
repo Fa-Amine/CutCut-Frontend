@@ -63,7 +63,7 @@ export class CentrePublicComponent implements OnInit, OnDestroy {
     get total() { return (this.selected?.services || []).filter(s => this.serviceIds.includes(s.id)).reduce((total, s) => total + Number(s.price), 0); }
     get canSubmit() { return Boolean(this.selected && this.slot && this.serviceIds.length && !this.busy && !this.loading && !this.bookingNotice && !this.bookingUncertain); }
     get professionalPreview() { return Boolean(this.session.user() && this.session.user()?.role !== 'CLIENT'); }
-    get home() { return this.session.user()?.role === 'CLIENT' ? '/bookings' : this.session.user() ? this.api.professionalHome() : '/login'; }
+    get home() { return this.session.user()?.role === 'CLIENT' ? '/bookings' : this.session.user() ? '/espace-pro' : '/login'; }
     chooseProvider(id: number) { if (this.busy)
         return; this.providerId = Number(id); this.day = ''; this.serviceIds = []; this.slotId = 0; this.message = ''; this.reconcile(); }
     chooseDay(day: string) { this.day = day; this.slotId = 0; }

@@ -101,8 +101,14 @@ export class TeamService {
     private base = environment.apiBaseUrl.replace(/\/$/, '') + '/team';
     readonly session = signal<TeamSession | null>(this.restore());
     readonly workspace = signal<TeamContext | null>(null);
-    professionalHome() { const context = this.workspace(); return context ? (context.director ? '/establishment/dashboard' : '/employee/dashboard') : (this.session()?.hasTeam ? '/team' : '/barber/dashboard'); }
-    createEstablishment(name: string, activity: string) { return this.request<TeamContext>('POST', '/establishments', { name, activity }).pipe(tap(context => this.workspace.set(context))); }
+    // Incrémenté à chaque changement de session ou d'appartenance : invalide la classification professionnelle en mémoire.
+    private readonly revisionSignal = signal(0);
+    readonly revision = this.revisionSignal.asReadonly();
+    private bump(): void { this.revisionSignal.update(value => value + 1); }
+    // Ne déduit plus l'espace depuis le stockage : sans contexte vérifié, passe par la résolution serveur de /espace-pro.
+    professionalHome() { const context = this.workspace(); return context ? (context.director ? '/establishment/dashboard' : '/employee/dashboard') : '/espace-pro'; }
+    createEstablishment(name: string, activity: string) { return this.request<TeamContext>('POST', '/establishments', { name, activity }).pipe(tap(context => { this.workspace.set(context); this.bump(); })); }
+    claim(code: string) { return this.request<unknown>('POST', '/invitations/claim', { code }).pipe(tap(() => this.bump())); }
     private restore(): TeamSession | null {
         try {
             const s = JSON.parse(sessionStorage.getItem('cutcut_team_session') || 'null');
@@ -112,7 +118,7 @@ export class TeamService {
             return null;
         }
     }
-    private save(s: TeamSession): void { this.session.set(s); sessionStorage.setItem('cutcut_team_session', JSON.stringify(s)); }
+    private save(s: TeamSession, changed = true): void { this.session.set(s); sessionStorage.setItem('cutcut_team_session', JSON.stringify(s)); if (changed) this.bump(); }
     login(email: string, password: string): Observable<TeamSession> { this.clear(); return this.http.post<TeamSession>(this.base + '/auth/login', { email: email.trim().toLowerCase(), password }).pipe(timeout(15000), tap(s => this.save(s))); }
     registerInvite(input: {
         name: string;
@@ -126,6 +132,7 @@ export class TeamService {
         this.session.set(null);
         this.workspace.set(null);
         sessionStorage.removeItem('cutcut_team_session');
+        this.bump();
         if (token)
             this.http.post(this.base + '/auth/logout', {}, { headers: new HttpHeaders({ 'X-Team-Token': token }) }).subscribe({ error: () => { } });
     }
@@ -138,6 +145,8 @@ export class TeamService {
         return this.http.request<T>(method, this.base + path, { body, headers: new HttpHeaders({ 'X-Team-Token': token }) }).pipe(timeout(15000), catchError(e => {
             if (e.status === 401)
                 this.clear();
+            else if (e.status === 403 || e.status === 404)
+                this.bump();
             return throwError(() => e);
         }));
     }
@@ -146,7 +155,7 @@ export class TeamService {
             this.workspace.set(context);
             const session = this.session();
             if (session && !session.hasTeam)
-                this.save({ ...session, hasTeam: true });
+                this.save({ ...session, hasTeam: true }, false);
         }));
     }
     joinStatus() { return this.request<JoinRequestView | null>('GET', '/join-requests/me'); }

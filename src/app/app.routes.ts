@@ -17,6 +17,7 @@ import { authGuard } from './core/guards/auth.guard';
 import { clientGuard } from './core/guards/client.guard';
 import { barberGuard } from './core/guards/barber.guard';
 import { guestGuard } from './core/guards/guest.guard';
+import { professionalEntryGuard, professionalSpaceGuard } from './core/guards/professional-access.guard';
 import { DashboardComponent as AdminDashboardComponent } from './features/admin/dashboard/dashboard.component';
 import { adminGuard } from './core/guards/admin.guard';
 import { AboutComponent } from './features/about/about.component';
@@ -25,9 +26,9 @@ import { BarberMessagesComponent } from './features/barber/barber-messages/barbe
 
 export const routes: Routes = [
   {path:'centres/:id',loadComponent:()=>import('./features/team/centre-public.component').then(m=>m.CentrePublicComponent)},
-  {path:'establishment/dashboard',loadComponent:()=>import('./features/team/team.component').then(m=>m.TeamComponent)},
+  {path:'establishment/dashboard',canActivate:[professionalSpaceGuard],data:{professionalType:'DIRECTOR'},loadComponent:()=>import('./features/team/team.component').then(m=>m.TeamComponent)},
   {path:'establishment/setup',loadComponent:()=>import('./features/team/team.component').then(m=>m.TeamComponent)},
-  {path:'employee/dashboard',loadComponent:()=>import('./features/team/team.component').then(m=>m.TeamComponent)},
+  {path:'employee/dashboard',canActivate:[professionalSpaceGuard],data:{professionalType:'EMPLOYEE'},loadComponent:()=>import('./features/team/team.component').then(m=>m.TeamComponent)},
   {path:'team-provider-refresh',loadComponent:()=>import('./features/team/team-refresh.component').then(m=>m.TeamRefreshComponent)},
   {path:'team',loadComponent:()=>import('./features/team/team.component').then(m=>m.TeamComponent)},
   {
@@ -63,6 +64,12 @@ export const routes: Routes = [
       { path: 'forgot-password', component: ForgotPasswordComponent, canActivate: [guestGuard] },
       { path: 'admin/dashboard', component: AdminDashboardComponent, canActivate: [adminGuard] },
       { path: 'about', component: AboutComponent },
+      {
+        path: 'espace-pro',
+        canActivate: [professionalEntryGuard],
+        loadComponent: () => import('./features/professional-access/professional-access.component')
+          .then(module => module.ProfessionalAccessComponent),
+      },
     ]
   },
   { path: '**', component: NotFoundComponent }

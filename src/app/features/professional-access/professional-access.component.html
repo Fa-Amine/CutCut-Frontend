@@ -1,0 +1,11 @@
+<section class="pro-access-page" aria-labelledby="pro-access-title">
+  <div class="pro-access-card" role="alert">
+    <h1 id="pro-access-title">Votre espace professionnel n’a pas pu être vérifié</h1>
+    <p>Le serveur est injoignable ou a rencontré une erreur. Votre compte n’a pas été modifié. Vérifiez votre connexion puis réessayez.</p>
+    <p class="pro-access-status" aria-live="polite">@if (retrying()) { Vérification en cours… }</p>
+    <div class="pro-access-actions">
+      <button pButton type="button" label="Réessayer" [loading]="retrying()" [disabled]="retrying()" (click)="retry()"></button>
+      <a pButton severity="secondary" [outlined]="true" routerLink="/login" [queryParams]="loginParams" label="Se reconnecter"></a>
+    </div>
+  </div>
+</section>

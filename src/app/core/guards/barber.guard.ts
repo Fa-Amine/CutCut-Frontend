@@ -1,17 +1,20 @@
-import { catchError, map, of } from 'rxjs';
-import { TeamService } from '../services/team.service';
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { SessionService } from '../services/session.service';
+import { ProfessionalAccessService } from '../services/professional-access.service';
+import { professionalRedirect } from './professional-access.guard';
 
-export const barberGuard: CanActivateFn = (_route,state) => {
+/*
+ * /barber/** : réservé à l'indépendant vérifié par le serveur.
+ * La navigation attend la classification : aucun rendu avant la décision.
+ */
+export const barberGuard: CanActivateFn = async (_route, state) => {
   const sessionService = inject(SessionService);
   const router = inject(Router);
-  const team=inject(TeamService);
-  if(team.session()?.hasTeam&&state.url.startsWith('/barber/'))return team.me().pipe(map(()=>router.parseUrl(team.professionalHome())),catchError(()=>of(router.parseUrl('/team'))));
 
   if (sessionService.isBarber()) {
-    return true;
+    const result = await inject(ProfessionalAccessService).resolve();
+    return result === 'INDEPENDENT' ? true : professionalRedirect(router, result, state.url);
   }
 
   if (sessionService.isAuthenticated()) {

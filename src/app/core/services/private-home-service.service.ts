@@ -18,6 +18,7 @@ export interface HomeApplication {
   city: string; experienceYears: number; experienceDescription: string;
   selfie: File; diploma: File; cinFront: File; cinBack: File;
 }
+export interface ProfessionalClassification { accountId: number; professionalType: string; }
 interface PrivateCredential { owner: number; role: 'BARBER' | 'ADMIN'; token: string; expiresAt: number; }
 
 @Injectable({ providedIn: 'root' })
@@ -27,6 +28,9 @@ export class PrivateHomeService {
   private readonly base = environment.apiBaseUrl.replace(/\/$/, '') + '/home-service';
   // Tab session only: never place this credential in localStorage, URLs or logs.
   private readonly credential = signal<PrivateCredential | null>(this.restoreCredential());
+  // Change à chaque pose ou effacement du jeton : sert de clé de cache sans exposer le jeton.
+  private readonly generationSignal = signal(0);
+  readonly generation = this.generationSignal.asReadonly();
   readonly ready = computed(() => {
     const credential = this.credential();
     return !!credential && credential.owner === this.session.userId() && credential.role === this.session.role() && credential.expiresAt > Date.now();
@@ -61,10 +65,12 @@ export class PrivateHomeService {
     const credential: PrivateCredential = {owner: response.id, role: response.role as 'BARBER' | 'ADMIN',
       token: response.homeServiceToken!, expiresAt: Date.now() + 24 * 60 * 60 * 1000};
     this.credential.set(credential);
+    this.generationSignal.update(value => value + 1);
     try { sessionStorage.setItem('cutcut_home_session', JSON.stringify(credential)); } catch { /* Memory fallback. */ }
   }
 
   private clearCredential(): void {
+    if (this.credential()) this.generationSignal.update(value => value + 1);
     this.credential.set(null);
     try { sessionStorage.removeItem('cutcut_home_session'); } catch { /* Storage unavailable. */ }
   }
@@ -97,6 +103,13 @@ export class PrivateHomeService {
         return throwError(() => error);
       }));
     } catch (error) { return throwError(() => error); }
+  }
+
+  // Classification calculée par le serveur pour le compte du jeton ; ne donne aucun accès équipe.
+  professionalClassification(): Observable<ProfessionalClassification> {
+    return this.protect(() => this.http.get<ProfessionalClassification>(
+      environment.apiBaseUrl.replace(/\/$/, '') + '/account/professional-classification', {headers: this.headers()},
+    ));
   }
 
   access(): Observable<HomeAccess> {

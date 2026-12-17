@@ -169,7 +169,7 @@ export class TeamComponent implements OnInit, OnDestroy {
         });
     }
     async create() { await this.run(async () => { await firstValueFrom(this.api.createEstablishment(this.establishmentName.trim(), this.activity)); await this.load(); }); }
-    async claim() { await this.run(async () => { await firstValueFrom(this.api.request('POST', '/invitations/claim', { code: this.invitationCode.replace(/\s/g,'').trim() })); this.invitationCode = ''; await this.load(); this.message = 'Demande envoyée. Le directeur doit consulter votre profil et accepter le rattachement.'; }); }
+    async claim() { await this.run(async () => { await firstValueFrom(this.api.claim(this.invitationCode.replace(/\s/g,'').trim())); this.invitationCode = ''; await this.load(); this.message = 'Demande envoyée. Le directeur doit consulter votre profil et accepter le rattachement.'; }); }
     async savePermissions(m: TeamMember) {
         await this.run(async () => {
             try {
