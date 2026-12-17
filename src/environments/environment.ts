@@ -1,4 +1,4 @@
 export const environment = {
-    production: true,
-    apiBaseUrl: 'https://api.cutcut.online/api'
+  production: false,
+  apiBaseUrl: '/api'
 };
