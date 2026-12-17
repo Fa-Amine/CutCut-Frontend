@@ -1,3 +1,5 @@
+import { map } from 'rxjs';
+import { centreMediaUrl } from './centre-media';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
@@ -17,11 +19,11 @@ export class BarberPhotoService {
   private base = environment.apiBaseUrl;
 
   getBarberPhotos(barberId: number) {
-    return this.http.get<BarberPhoto[]>(`${this.base}/barbers/${barberId}/photos`);
+    return this.http.get<BarberPhoto[]>(`${this.base}/barbers/${barberId}/photos`).pipe(map(rows => rows.map(p => ({...p,imageUrl:centreMediaUrl(p.imageUrl,this.base)}))));
   }
 
   getBarberPhotosByCategory(barberId: number, category: string) {
-    return this.http.get<BarberPhoto[]>(`${this.base}/barbers/${barberId}/photos/category/${category}`);
+    return this.http.get<BarberPhoto[]>(`${this.base}/barbers/${barberId}/photos/category/${category}`).pipe(map(rows => rows.map(p => ({...p,imageUrl:centreMediaUrl(p.imageUrl,this.base)}))));
   }
 
   addBarberPhoto(barberId: number, imageUrl: string, caption: string, category: string) {

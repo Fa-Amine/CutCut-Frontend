@@ -68,6 +68,7 @@
 
           <!-- CHAMPS BARBIER -->
           <ng-container *ngIf="selectedRole() === 'BARBER'">
+<section class="team-onboarding"><h3>Comment travaillez-vous ?</h3><label><select [value]="businessMode" (change)="businessMode=$any($event.target).value"><option value="INDEPENDENT">Professionnel indépendant</option><option value="ESTABLISHMENT">Directeur d’un établissement avec équipe</option></select></label><p>Le directeur gère les employés, leurs créneaux et leurs réservations.</p><div *ngIf="businessMode==='ESTABLISHMENT'"><label>Activité du centre<select [value]="centreActivity" (change)="centreActivity=$any($event.target).value"><option value="ESTHETIQUE">Centre de beauté / Esthétique</option><option value="COIFFURE">Coiffure / Barber</option><option value="ONGLERIE">Onglerie</option><option value="SPA">Spa</option><option value="MULTI">Centre multi-activités</option></select></label><p>Votre compte ouvrira directement le dashboard de direction du centre.</p></div><a routerLink="/team" [queryParams]="{mode:'join'}">Employé invité ? Rejoindre mon équipe</a></section>
 
             <!-- ✅ CATEGORIE avec 3 options : Homme / Femme / Les deux -->
             <div class="form-group">

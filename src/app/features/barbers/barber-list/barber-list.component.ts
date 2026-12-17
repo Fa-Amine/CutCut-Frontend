@@ -1,3 +1,5 @@
+import { isCentre, publicPath, matchesDirectoryType, directoryLabel, DirectoryFilter, escapeDirectoryHtml } from '../../../shared/directory';
+import { TeamIconComponent } from '../../team/team-icon.component';
 import { Component, computed, inject, signal, AfterViewChecked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -21,14 +23,23 @@ declare const L: any;
   selector: 'app-barber-list',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, RouterLink,
+    TeamIconComponent, CommonModule, FormsModule, RouterLink,
     InputTextModule, ButtonModule, AvatarModule, TagModule,
     LoadingSpinnerComponent, ErrorAlertComponent, EmptyStateComponent
   ],
   templateUrl: './barber-list.component.html',
-  styleUrl: './barber-list.component.css'
+  styleUrls: ['./barber-list.component.css','./directory-types.css']
 })
 export class BarberListComponent implements AfterViewChecked {
+  readonly directoryFilter=signal<DirectoryFilter>('ALL');
+  setDirectoryFilter(filter: DirectoryFilter) {
+    this.directoryFilter.set(filter);
+    if(this.map){this.map.remove();this.map=null;this.mapInitialized=false;this.markers=[];this.userMarker=null;this.currentRoute=null;}
+  }
+  readonly isCentre=isCentre;
+  readonly publicPath=publicPath;
+  directoryKind(barber:BarberListItem){return directoryLabel(barber,this.langService.isArabic());}
+
   private barberService = inject(BarberService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -62,8 +73,12 @@ export class BarberListComponent implements AfterViewChecked {
     const term = this.searchTerm().trim().toLowerCase();
     const category = this.selectedCategory();
     let result = this.barbers().filter((barber) => {
-      if (category !== 'ALL' && barber.category !== category) return false;
-      if (!term) return true;
+      if(!matchesDirectoryType(barber,this.directoryFilter()))return false;
+if (
+  category !== 'ALL' &&
+  barber.category !== category &&
+  barber.category !== 'BOTH'
+) return false;      if (!term) return true;
       return (
         barber.name.toLowerCase().includes(term) ||
         (barber.shopName ?? '').toLowerCase().includes(term) ||
@@ -162,11 +177,11 @@ export class BarberListComponent implements AfterViewChecked {
     if (this.isLocating()) return;
     this.locationMessage.set('');
     if (!window.isSecureContext) {
-      this.locationMessage.set('La localisation nécessite une connexion HTTPS. Vous pouvez continuer à rechercher un barbier par nom.');
+      this.locationMessage.set('La localisation nécessite une connexion HTTPS. Vous pouvez continuer à rechercher un professionnel de beauté par nom.');
       return;
     }
     if (!navigator.geolocation) {
-      this.locationMessage.set('Ce navigateur ne permet pas la localisation. Vous pouvez rechercher un barbier par nom.');
+      this.locationMessage.set('Ce navigateur ne permet pas la localisation. Vous pouvez rechercher un professionnel de beauté par nom.');
       return;
     }
     this.isLocating.set(true);
@@ -195,7 +210,7 @@ export class BarberListComponent implements AfterViewChecked {
           2: 'Votre position est indisponible. Vérifiez que le service de localisation de votre téléphone est activé, puis réessayez.',
           3: 'La recherche de votre position a pris trop de temps. Vérifiez votre connexion, puis réessayez.'
         };
-        this.locationMessage.set(messages[error.code] ?? 'Impossible de déterminer votre position. Réessayez ou recherchez un barbier par nom.');
+        this.locationMessage.set(messages[error.code] ?? 'Impossible de déterminer votre position. Réessayez ou recherchez un professionnel de beauté par nom.');
       },
       { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
     );
@@ -238,7 +253,7 @@ export class BarberListComponent implements AfterViewChecked {
     const isFemale = barber.category === 'FEMME';
     const bgColor = isFemale ? '#ec4899' : '#171717';
     const photo = barber.photoUrl
-      ? `<img src="${barber.photoUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />`
+      ? `<img src="${escapeDirectoryHtml(barber.photoUrl)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />`
       : `<span style="color:white;font-weight:700;font-size:0.85rem;">${initials}</span>`;
 
     return L.divIcon({
@@ -323,23 +338,23 @@ export class BarberListComponent implements AfterViewChecked {
         <div style="padding:8px; min-width:200px; font-family:'Inter',sans-serif;">
           <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
             ${barber.photoUrl
-              ? `<img src="${barber.photoUrl}" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #e5e5e5;flex-shrink:0;" />`
-              : `<div style="width:52px;height:52px;border-radius:50%;background:#171717;color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.1rem;flex-shrink:0;">${this.getInitials(barber.name)}</div>`
+              ? `<img src="${escapeDirectoryHtml(barber.photoUrl)}" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #e5e5e5;flex-shrink:0;" />`
+              : `<div style="width:52px;height:52px;border-radius:50%;background:#171717;color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.1rem;flex-shrink:0;">${escapeDirectoryHtml(this.getInitials(barber.name))}</div>`
             }
             <div>
-              <strong style="display:block;color:#171717;font-size:1rem;margin-bottom:2px;">${barber.name}</strong>
-              <span style="color:#737373;font-size:0.82rem;">${barber.shopName || 'CutCut'}</span><br>
-              <span style="font-size:0.75rem;">${barber.category === 'FEMME' ? 'Coiffeuse' : 'Barbier'}</span>
+              <strong style="display:block;color:#171717;font-size:1rem;margin-bottom:2px;">${escapeDirectoryHtml(barber.name)}</strong>
+              <span style="color:#737373;font-size:0.82rem;">${escapeDirectoryHtml(barber.shopName || 'CutCut')}</span><br>
+              ${isCentre(barber) ? `<span style="font-size:0.75rem;">${this.directoryKind(barber)}</span>` : ''}
             </div>
           </div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding:8px;background:#f9f9f9;border-radius:10px;">
-            <span style="font-weight:700;color:#171717;font-size:0.9rem;">${barber.price ?? 0} DH</span>
+            <span style="font-weight:700;color:#171717;font-size:0.9rem;">${isCentre(barber)?'Choisir un professionnel':(barber.price ?? 0)+' DH'}</span>
             ${barber.averageRating ? `<span style="color:#f59e0b;font-size:0.82rem;">⭐ ${barber.averageRating}</span>` : ''}
             ${dist ? `<span style="color:#16a34a;font-size:0.82rem;font-weight:600;">${dist} km</span>` : ''}
           </div>
 
-          <button onclick="window.location.href='/barbers/${barber.id}'"
+          <button onclick="window.location.href='${publicPath(barber)}'"
             style="width:100%;background:#171717;color:white;border:none;padding:10px 0;border-radius:12px;cursor:pointer;font-size:0.9rem;font-weight:700;font-family:inherit;margin-bottom:8px;">
             Voir & Reserver
           </button>
@@ -383,7 +398,7 @@ export class BarberListComponent implements AfterViewChecked {
         this.isLoading.set(false);
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible de charger les barbiers.');
+        this.errorMessage.set(error?.error?.message || 'Impossible de charger les professionnels de beauté.');
         this.isLoading.set(false);
       }
     });

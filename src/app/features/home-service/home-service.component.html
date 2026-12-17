@@ -202,7 +202,7 @@
           class="home-map"
           dir="ltr"
           [attr.aria-label]="
-            tr('Carte des barbiers à domicile', 'خريطة حلاقي الخدمة المنزلية')
+            tr('Carte des professionnels de beauté à domicile', 'خريطة مختصي التجميل الخدمة المنزلية')
           "
         ></div>
       </div>
@@ -259,7 +259,7 @@
       </div>
 
       <p *ngIf="loading" role="status">
-        {{ tr('Chargement des barbiers…', 'جارٍ تحميل الحلاقين…') }}
+        {{ tr('Chargement des professionnels de beauté…', 'جارٍ تحميل مختصي التجميل…') }}
       </p>
 
       <div class="error" *ngIf="dataError" role="alert">
@@ -280,14 +280,14 @@
         "
       >
         <h3>
-          {{ tr('Aucun barbier dans cette zone', 'لا يوجد حلاق في هذا النطاق') }}
+          {{ tr('Aucun professionnel de beauté dans cette zone', 'لا يوجد مختص تجميل في هذا النطاق') }}
         </h3>
 
         <p>
           {{
             tr(
               'Élargis le rayon ou choisis un autre point. Aucune demande ne sera envoyée tant que la zone est vide.',
-              'وسّع نطاق البحث أو غيّر المرشحات لعرض المزيد من الحلاقين.'
+              'وسّع نطاق البحث أو غيّر المرشحات لعرض المزيد من مختصي التجميل.'
             )
           }}
         </p>

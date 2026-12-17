@@ -106,7 +106,7 @@ export class BarberBookingsComponent implements OnDestroy {
   loadBookings() {
     const barberId = this.sessionService.userId();
     if (!barberId) {
-      this.errorMessage.set('Barbier introuvable.');
+      this.errorMessage.set('Professionnel de beauté introuvable.');
       this.isLoading.set(false);
       return;
     }

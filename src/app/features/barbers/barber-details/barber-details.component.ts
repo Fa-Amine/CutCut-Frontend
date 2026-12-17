@@ -1,4 +1,7 @@
-import { Component, computed, inject, signal, ElementRef, ViewChild, AfterViewInit } from '@angular/core';
+import { TeamPickerComponent } from '../../team/team-picker.component';
+import { watchAvailability } from '../../../core/services/availability-refresh';
+import { Subscription, finalize, timeout } from 'rxjs';
+import { Component, computed, inject, signal, ElementRef, ViewChild, AfterViewInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -32,7 +35,7 @@ interface DayGroup {
 @Component({
   selector: 'app-barber-details',
   standalone: true,
-  imports: [
+  imports: [TeamPickerComponent,
     CommonModule, RouterLink, ButtonModule, CardModule,
     AvatarModule, TagModule, MessageModule, ToastModule,
     LoadingSpinnerComponent, ErrorAlertComponent, SafeUrlPipe
@@ -41,7 +44,27 @@ interface DayGroup {
   templateUrl: './barber-details.component.html',
   styleUrl: './barber-details.component.css'
 })
-export class BarberDetailsComponent {
+export class BarberDetailsComponent implements OnDestroy {
+  readonly teamProviderId=Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+
+  private stopAvailabilityWatch: (() => void) | null = null;
+  private slotsRequest?: Subscription;
+  private pageRequest?: Subscription;
+  readonly refreshingSlots = signal(false);
+  readonly refreshFailed = signal(false);
+
+  ngOnDestroy(): void {
+    this.stopAvailabilityWatch?.();
+    this.slotsRequest?.unsubscribe();
+    this.pageRequest?.unsubscribe();
+  }
+
+  refreshSlots(): void {
+    const id = this.barber()?.id;
+    if (!id || this.isLoading() || this.isBooking() || this.refreshingSlots()) return;
+    this.reloadSlots(id);
+  }
+
   @ViewChild('sectionDay') sectionDay!: ElementRef;
   @ViewChild('sectionSlot') sectionSlot!: ElementRef;
   @ViewChild('sectionSummary') sectionSummary!: ElementRef;
@@ -118,11 +141,12 @@ export class BarberDetailsComponent {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     const id = Number(this.route.snapshot.paramMap.get('id'));
     if (!id || Number.isNaN(id)) {
-      this.errorMessage.set('Barbier introuvable.');
+      this.errorMessage.set('Professionnel de beauté introuvable.');
       this.isLoading.set(false);
       return;
     }
     this.loadPageData(id);
+    this.stopAvailabilityWatch = watchAvailability(() => this.refreshSlots());
   }
 
   private scrollToSection(el: ElementRef) {
@@ -138,7 +162,8 @@ export class BarberDetailsComponent {
   loadPageData(barberId: number) {
     this.isLoading.set(true);
     this.errorMessage.set('');
-    this.barberService.getBarberById(barberId).subscribe({
+    this.pageRequest?.unsubscribe();
+    this.pageRequest = this.barberService.getBarberById(barberId).pipe(timeout(15000)).subscribe({
       next: (barberResponse) => {
         this.barber.set(barberResponse);
         this.reloadSlots(barberId, () => {
@@ -149,7 +174,7 @@ export class BarberDetailsComponent {
         this.loadServices(barberId);
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible de charger les details du barbier.');
+        this.errorMessage.set(error?.error?.message || 'Impossible de charger les details du professionnel de beauté.');
         this.isLoading.set(false);
       }
     });
@@ -203,9 +228,14 @@ export class BarberDetailsComponent {
   }
 
   private reloadSlots(barberId: number, onDone?: () => void) {
-    this.availabilityService.getAllSlotsByBarber(barberId).subscribe({
+    this.slotsRequest?.unsubscribe();
+    this.refreshingSlots.set(true);
+    this.refreshFailed.set(false);
+    this.slotsRequest = this.availabilityService.getAvailableSlotsByBarber(barberId)
+      .pipe(timeout(10000), finalize(() => this.refreshingSlots.set(false))).subscribe({
       next: (slotsResponse) => {
-        this.slots.set(slotsResponse);
+        const upcoming = (slotsResponse ?? []).filter(slot => new Date(slot.startTime).getTime() > Date.now());
+        this.slots.set(upcoming);
         const stillValidSelectedDay = this.selectedDay()
           && this.dayGroups().some((g) => g.dateKey === this.selectedDay());
         if (!stillValidSelectedDay) {
@@ -213,15 +243,13 @@ export class BarberDetailsComponent {
         }
         const currentSelectedSlot = this.selectedSlot();
         if (currentSelectedSlot) {
-          const stillExists = slotsResponse.some(
-            (slot) => slot.id === currentSelectedSlot.id && !slot.booked
-          );
-          if (!stillExists) this.selectedSlot.set(null);
+          const current = upcoming.find(slot => slot.id === currentSelectedSlot.id && !slot.booked);
+          this.selectedSlot.set(current ?? null);
         }
         onDone?.();
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible de recharger les disponibilites.');
+        this.refreshFailed.set(true);
         onDone?.();
       }
     });
@@ -242,6 +270,7 @@ export class BarberDetailsComponent {
   }
 
   confirmBooking() {
+    if (this.isBooking()) return;
     const barber = this.barber();
     const slot = this.selectedSlot();
 

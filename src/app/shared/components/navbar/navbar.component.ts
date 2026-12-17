@@ -95,7 +95,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
           path: '/',
         },
         {
-          label: this.langService.t().barbers,
+          label: this.langService.t().beautyNav,
           path: '/barbers',
         },
         {
@@ -121,7 +121,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
         path: '/',
       },
       {
-        label: this.langService.t().barbers,
+        label: this.langService.t().beautyNav,
         path: '/barbers',
       },
       {

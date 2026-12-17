@@ -365,8 +365,8 @@ export class HomeServiceComponent
         error: () => {
           this.loading = false;
           this.dataError = this.tr(
-            'Impossible de charger les barbiers. Réessaie.',
-            'تعذر تحميل الحلاقين. حاول مجدداً.',
+            'Impossible de charger les professionnels de beauté. Réessaie.',
+            'تعذر تحميل مختصي التجميل. حاول مجدداً.',
           );
         },
       });

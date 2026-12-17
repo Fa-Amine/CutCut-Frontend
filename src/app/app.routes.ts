@@ -24,6 +24,12 @@ import { ChatComponent } from './features/chat/chat.component';
 import { BarberMessagesComponent } from './features/barber/barber-messages/barber-messages.component';
 
 export const routes: Routes = [
+  {path:'centres/:id',loadComponent:()=>import('./features/team/centre-public.component').then(m=>m.CentrePublicComponent)},
+  {path:'establishment/dashboard',loadComponent:()=>import('./features/team/team.component').then(m=>m.TeamComponent)},
+  {path:'establishment/setup',loadComponent:()=>import('./features/team/team.component').then(m=>m.TeamComponent)},
+  {path:'employee/dashboard',loadComponent:()=>import('./features/team/team.component').then(m=>m.TeamComponent)},
+  {path:'team-provider-refresh',loadComponent:()=>import('./features/team/team-refresh.component').then(m=>m.TeamRefreshComponent)},
+  {path:'team',loadComponent:()=>import('./features/team/team.component').then(m=>m.TeamComponent)},
   {
     path: '',
     component: LayoutComponent,

@@ -36,7 +36,7 @@
 <section class="how-section" *ngIf="sessionService.isClient() && favoriteService.favorites().length > 0">
   <div class="section-header">
     <span class="section-kicker">❤️ VOS FAVORIS</span>
-    <h2>Vos barbiers préférés</h2>
+    <h2>Vos professionnels de beauté préférés</h2>
   </div>
   <div class="barbers-grid">
     <div class="modern-barber-card" *ngFor="let barber of favoriteService.favorites()" style="position:relative;">
@@ -70,8 +70,8 @@
 <!-- ✅ COIFFEUSES FEMMES -->
 <section class="how-section" *ngIf="femaleBarbers().length > 0">
   <div class="section-header">
-    <span class="section-kicker">💇‍♀️ COIFFEUSES</span>
-    <h2>Coiffeuses disponibles</h2>
+    <span class="section-kicker">💇‍♀️ PROFESSIONNELLES DE BEAUTÉ</span>
+    <h2>Professionnelles de beauté disponibles</h2>
     <a routerLink="/barbers" [queryParams]="{category: 'FEMME'}"
       style="font-size:0.9rem; color:#171717; text-decoration:underline; margin-top:0.5rem; display:inline-block;">
       Voir toutes →
@@ -109,7 +109,7 @@
 <section class="how-section" *ngIf="topBarbers().length > 0">
   <div class="section-header">
     <span class="section-kicker">🏆 CLASSEMENT</span>
-    <h2>Meilleurs coiffeurs</h2>
+    <h2>Meilleurs professionnels de beauté</h2>
   </div>
   <div class="barbers-grid">
     <div class="modern-barber-card" *ngFor="let barber of topBarbers(); let i = index" style="position:relative;">
@@ -202,7 +202,7 @@
   </div>
   <ng-template #noBarbers>
     <p style="color:rgba(255,255,255,0.4); text-align:center; padding:2rem;">
-      Aucun barbier à afficher pour le moment.
+      Aucun professionnel de beauté à afficher pour le moment.
     </p>
   </ng-template>
 </section>

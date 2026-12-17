@@ -1,3 +1,5 @@
+import { firstValueFrom } from 'rxjs';
+import { TeamService } from '../../../core/services/team.service';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -22,6 +24,7 @@ import { ErrorAlertComponent } from '../../../shared/components/error-alert/erro
   styleUrl: './login.component.css'
 })
 export class LoginComponent implements OnInit {
+  private team=inject(TeamService);
   private fb = inject(FormBuilder);
   private authService = inject(AuthService);
   private router = inject(Router);
@@ -49,6 +52,7 @@ export class LoginComponent implements OnInit {
     }
   }
   onSubmit() {
+    if(this.isLoading())return;
     if (this.loginForm.invalid) {
       this.loginForm.markAllAsTouched();
       return;
@@ -59,17 +63,18 @@ export class LoginComponent implements OnInit {
       email: this.loginForm.value.email!,
       password: this.loginForm.value.password!
     }).subscribe({
-      next: (response) => {
-        this.isLoading.set(false);
-        if (response.role === 'ADMIN') {
-          this.router.navigate(['/admin/dashboard']);
-          return;
-        }
-        if (response.role === 'BARBER') {
-          this.router.navigate(['/barber/dashboard']);
-          return;
-        }
-        this.router.navigate(['/']);
+      next: async (response) => {
+        try {
+          if(this.team.session()?.hasTeam){await firstValueFrom(this.team.me());await this.router.navigateByUrl(this.team.professionalHome());return;}
+          const join=await firstValueFrom(this.team.joinStatus());
+          if(join?.status==='PENDING'){await this.router.navigateByUrl('/team?mode=join');return;}
+          const redirect=this.route.snapshot.queryParamMap.get('redirect');
+          if(response.role==='CLIENT'&&redirect&&/^\/centres\/[1-9]\d*$/.test(redirect)){await this.router.navigateByUrl(redirect,{replaceUrl:true});return;}
+          if(response.role==='BARBER'&&(redirect==='/establishment/setup'||redirect==='/team?mode=join')){await this.router.navigateByUrl(redirect);return;}
+          if(response.role==='ADMIN'){await this.router.navigate(['/admin/dashboard']);return;}
+          await this.router.navigate([response.role==='BARBER'?'/barber/dashboard':'/']);
+        } catch(error:any){this.errorMessage.set(error?.error?.message||'Impossible de charger votre espace professionnel. Réessayez.');}
+        finally{this.isLoading.set(false);}
       },
       error: (error) => {
         this.isLoading.set(false);

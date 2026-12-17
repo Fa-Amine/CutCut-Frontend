@@ -1,6 +1,7 @@
+import { TeamService } from './team.service';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, tap, switchMap, map, catchError, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   AuthResponse,
@@ -16,12 +17,16 @@ import { SessionService } from './session.service';
 })
 export class AuthService {
   private http = inject(HttpClient);
+  private team = inject(TeamService);
   private sessionService = inject(SessionService);
   private privateHome = inject(PrivateHomeService);
   private readonly baseUrl = environment.apiBaseUrl;
 
   login(payload: LoginRequest): Observable<AuthResponse> {
+    this.privateHome.lock();
+    this.sessionService.clearSession();
     return this.http.post<AuthResponse>(`${this.baseUrl}/auth/login`, payload).pipe(
+      switchMap(response => this.team.login(payload.email,payload.password).pipe(map(() => response))),
       tap((response) => {
         this.privateHome.lock();
         this.sessionService.setSession(response);
@@ -32,6 +37,7 @@ export class AuthService {
 
   registerClient(payload: RegisterClientRequest): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(`${this.baseUrl}/auth/register/client`, payload).pipe(
+      switchMap(response => this.team.login(payload.email,payload.password).pipe(map(() => response), catchError(() => throwError(() => new Error("Compte créé. La connexion automatique a échoué : utilisez Connexion avec vos identifiants."))))),
       tap((response) => {
         this.privateHome.lock();
         this.sessionService.setSession(response);
@@ -42,6 +48,7 @@ export class AuthService {
 
   registerBarber(payload: RegisterBarberRequest): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(`${this.baseUrl}/auth/register/barber`, payload).pipe(
+      switchMap(response => this.team.login(payload.email,payload.password).pipe(map(() => response), catchError(() => throwError(() => new Error("Compte créé. La connexion automatique a échoué : utilisez Connexion avec vos identifiants."))))),
       tap((response) => {
         this.privateHome.lock();
         this.sessionService.setSession(response);
@@ -67,6 +74,7 @@ export class AuthService {
   }
 
   logout(): void {
+    this.team.clear();
     this.privateHome.lock();
     this.sessionService.logout();
   }

@@ -445,7 +445,7 @@ export class BarberProfileComponent implements AfterViewChecked {
   loadProfile() {
     const barberId = this.sessionService.userId();
     if (!barberId) {
-      this.errorMessage.set('Barbier introuvable.');
+      this.errorMessage.set('Professionnel de beauté introuvable.');
       this.isLoading.set(false);
       return;
     }
@@ -472,7 +472,7 @@ export class BarberProfileComponent implements AfterViewChecked {
         this.loadServices(barberId);
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible de charger le profil barbier.');
+        this.errorMessage.set(error?.error?.message || 'Impossible de charger le profil professionnel de beauté.');
         this.isLoading.set(false);
       }
     });
@@ -530,7 +530,7 @@ export class BarberProfileComponent implements AfterViewChecked {
   saveProfile() {
     const barberId = this.sessionService.userId();
     if (!barberId) {
-      this.errorMessage.set('Barbier introuvable.');
+      this.errorMessage.set('Professionnel de beauté introuvable.');
       return;
     }
     if (this.profileForm.invalid) {

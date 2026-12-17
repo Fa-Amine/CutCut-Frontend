@@ -1,4 +1,7 @@
 export interface BarberListItem {
+  professionalType?: 'CENTRE'|'INDEPENDENT';
+  teamSize?: number;
+  centreActivity?: string;
   id: number;
   name: string;
   shopName?: string;

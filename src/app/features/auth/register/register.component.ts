@@ -1,3 +1,5 @@
+import { firstValueFrom } from 'rxjs';
+import { TeamService } from '../../../core/services/team.service';
 import { Component, computed, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
@@ -50,6 +52,9 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
   styleUrl: './register.component.css'
 })
 export class RegisterComponent implements OnInit {
+  private team=inject(TeamService);
+  centreActivity='ESTHETIQUE';
+  businessMode: 'INDEPENDENT' | 'ESTABLISHMENT' = 'INDEPENDENT';
   private fb = inject(FormBuilder);
   private authService = inject(AuthService);
   private router = inject(Router);
@@ -131,6 +136,7 @@ export class RegisterComponent implements OnInit {
   ]);
 
   ngOnInit() {
+    if(this.route.snapshot.queryParamMap.get('mode')==='establishment')this.businessMode='ESTABLISHMENT';
     const role = this.route.snapshot.queryParamMap.get('role');
     if (role === 'barber') {
       this.selectedRole.set('BARBER');
@@ -228,6 +234,7 @@ export class RegisterComponent implements OnInit {
   }
 
   onSubmit() {
+    if (this.isLoading()) return;
     if (this.registerForm.invalid) {
       this.registerForm.markAllAsTouched();
       return;
@@ -267,16 +274,21 @@ export class RegisterComponent implements OnInit {
         bio: formValue.bio || '',
         photoUrl: formValue.photoUrl || '',
         price: globalPrice,
-        category: this.selectedCategory(),
+        category: this.businessMode==='ESTABLISHMENT'?'BOTH':this.selectedCategory(),
         services: allServices
       }).subscribe({
-        next: () => {
-          this.isLoading.set(false);
-          this.router.navigate(['/barber/dashboard']);
+        next: async () => {
+          if(this.businessMode==='ESTABLISHMENT'){
+            try{await firstValueFrom(this.team.createEstablishment(formValue.shopName!,this.centreActivity));await firstValueFrom(this.team.me());await this.router.navigateByUrl('/establishment/dashboard');}
+            catch{await this.router.navigate(['/establishment/setup'],{queryParams:{name:formValue.shopName,activity:this.centreActivity}});}
+            finally{this.isLoading.set(false);}
+            return;
+          }
+          this.isLoading.set(false);this.router.navigate(['/barber/dashboard']);
         },
         error: (error) => {
           this.isLoading.set(false);
-          this.errorMessage.set(error?.error?.message || 'Inscription barbier impossible.');
+          this.errorMessage.set(error?.error?.message || error?.message || 'Inscription professionnel de beauté impossible.');
         }
       });
       return;
@@ -294,7 +306,7 @@ export class RegisterComponent implements OnInit {
       },
       error: (error) => {
         this.isLoading.set(false);
-        this.errorMessage.set(error?.error?.message || 'Inscription client impossible.');
+        this.errorMessage.set(error?.error?.message || error?.message || 'Inscription client impossible.');
       }
     });
   }

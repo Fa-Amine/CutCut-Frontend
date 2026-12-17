@@ -1,4 +1,4 @@
-<div id="page-top"></div>
+<app-team-picker [providerId]="teamProviderId"></app-team-picker><div id="page-top"></div>
 <p-toast position="top-center"></p-toast>
 
 <!-- LIGHTBOX -->
@@ -14,7 +14,7 @@
       <h1>{{ langService.t().barberDetailsTitle }}</h1>
     </div>
 
-    <app-loading-spinner *ngIf="isLoading()" message="Chargement du barbier..."></app-loading-spinner>
+    <app-loading-spinner *ngIf="isLoading()" message="Chargement du professionnel de beauté..."></app-loading-spinner>
     <app-error-alert *ngIf="!isLoading() && errorMessage()" title="Erreur" [message]="errorMessage()"></app-error-alert>
 
     <div class="details-layout" *ngIf="!isLoading() && barber()">
@@ -129,6 +129,10 @@
       <div class="booking-column" id="booking-section">
         <p-card>
           <div class="booking-card">
+            <button pButton type="button" (click)="refreshSlots()"
+              [disabled]="refreshingSlots() || isBooking()"
+              [label]="langService.t().refreshSlots"></button>
+            <p *ngIf="refreshFailed()" role="status">{{ langService.t().refreshSlotsFailed }}</p>
             <ng-container *ngIf="dayGroups().length; else noAvailability">
 
               <!-- SERVICES -->

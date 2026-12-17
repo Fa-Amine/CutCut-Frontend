@@ -36,6 +36,7 @@
       </button>
     </div>
 
+<div class="directory-type-filter" role="group" aria-label="Type de professionnel"><button type="button" [class.active]="directoryFilter()==='ALL'" [attr.aria-pressed]="directoryFilter()==='ALL'" (click)="setDirectoryFilter('ALL')">{{langService.isArabic()?'الكل':'Tous'}}</button><button type="button" [class.active]="directoryFilter()==='CENTRE'" [attr.aria-pressed]="directoryFilter()==='CENTRE'" (click)="setDirectoryFilter('CENTRE')"><cutcut-icon name="centre"></cutcut-icon>{{langService.isArabic()?'مراكز التجميل':'Centres de beauté'}}</button><button type="button" [class.active]="directoryFilter()==='INDEPENDENT'" [attr.aria-pressed]="directoryFilter()==='INDEPENDENT'" (click)="setDirectoryFilter('INDEPENDENT')">{{langService.isArabic()?'مستقلون':'Indépendants'}}</button></div>
     <div class="filters-card">
       <div class="filters-grid">
         <div class="filter-group">
@@ -100,9 +101,9 @@
                 <p-avatar [label]="getInitials(barber.name)" shape="circle" size="xlarge"></p-avatar>
               </ng-template>
               <div>
-                <h3>{{ barber.name }}</h3>
-                <p>{{ barber.shopName || 'CutCut' }}</p>
-                <div *ngIf="barber.averageRating" class="star-rating">
+                <span class="directory-kind is-centre" *ngIf="isCentre(barber)"><cutcut-icon [name]="isCentre(barber)?'centre':'services'"></cutcut-icon><span>{{directoryKind(barber)}}</span></span><h3>{{ barber.name }}</h3>
+                <p>{{ isCentre(barber) ? (langService.isArabic()?'اختَر مهنيك وخدمتك':'Choisissez votre professionnel et votre prestation') : barber.shopName || 'CutCut' }}</p>
+                <small class="directory-team-count" *ngIf="isCentre(barber)">{{barber.teamSize || 0}} {{langService.isArabic()?'موظف مرتبط بالمركز':'employé(s) dans le centre'}}</small><div *ngIf="barber.averageRating" class="star-rating">
                   <span class="stars">{{ getStarDisplay(barber.averageRating) }}</span>
                   <span class="review-count">({{ barber.reviewCount || 0 }} {{ langService.t().reviews }})</span>
                 </div>
@@ -112,7 +113,7 @@
               </div>
             </div>
             <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
-              <p-tag *ngIf="barber.price !== undefined && barber.price !== null"
+              <p-tag *ngIf="!isCentre(barber) && barber.price !== undefined && barber.price !== null"
                 [value]="barber.price + ' DH'" severity="info"></p-tag>
               <button
                 *ngIf="sessionService.isClient()"
@@ -129,10 +130,10 @@
           </div>
 
           <div class="barber-actions">
-            <button pButton type="button" [label]="langService.t().bookAction"
-              icon="pi pi-calendar-plus" [routerLink]="['/barbers', barber.id]"></button>
+            <button pButton type="button" [label]="isCentre(barber)?'Choisir mon professionnel':langService.t().bookAction"
+              icon="pi pi-calendar-plus" [routerLink]="publicPath(barber)"></button>
             <button pButton type="button" [label]="langService.t().viewProfile"
-              severity="secondary" [outlined]="true" [routerLink]="['/barbers', barber.id]"></button>
+              severity="secondary" [outlined]="true" [routerLink]="publicPath(barber)"></button>
           </div>
         </div>
       </div>
