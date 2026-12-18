@@ -1,11 +1,13 @@
 import { TeamIconComponent } from './team-icon.component';
 import { WorkspaceSection, sectionTitles, statusTitles, sectionsFor, workspaceHome, localDay, daySummary, filterAppointments, isActive } from './workspace-logic';
 import { AuthService } from '../../core/services/auth.service';
-import { Component, inject, OnInit, OnDestroy } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ProfessionalAccessService } from '../../core/services/professional-access.service';
 import { TeamService, TeamContext, TeamMember, TeamBooking, TeamSlot, TeamItem, JoinRequestView, ApplicantProfile, CentreWallet, CentreProfile } from '../../core/services/team.service';
 @Component({ selector: 'app-team', standalone: true, imports: [TeamIconComponent, CommonModule, FormsModule, RouterLink], templateUrl: './team.component.html', styleUrls: ['./team.component.css', './team-management.css', './team-responsive.css', './team-updates.css', './team-redesign.css', './team-profile.css','./team-mobile-shell.css','./team-bookings.css'] })
 export class TeamComponent implements OnInit, OnDestroy {
@@ -13,7 +15,11 @@ export class TeamComponent implements OnInit, OnDestroy {
     private accountAuth = inject(AuthService);
     private route = inject(ActivatedRoute);
     private router = inject(Router);
+    private access = inject(ProfessionalAccessService);
     context: TeamContext | null = null;
+    confirmConversion = false;
+    createError = '';
+    @ViewChild('createErrorElement') private createErrorElement?: ElementRef<HTMLElement>;
     bookings: TeamBooking[] = [];
     slots: TeamSlot[] = [];
     services: TeamItem[] = [];
@@ -168,7 +174,97 @@ export class TeamComponent implements OnInit, OnDestroy {
             await this.load();
         });
     }
-    async create() { await this.run(async () => { await firstValueFrom(this.api.createEstablishment(this.establishmentName.trim(), this.activity)); await this.load(); }); }
+    /*
+     * Conversion indépendant → centre : confirmation explicite obligatoire, un seul POST par clic (garde busy de run()).
+     * Aucune relance automatique : un résultat incertain est d'abord vérifié par GET /team/me.
+     * Réussite : cache de classification invalidé puis navigation ; la garde vérifie DIRECTOR avant affichage.
+     */
+    async create() {
+        if (!this.confirmConversion || this.busy)
+            return;
+        this.createError = '';
+        await this.run(async () => {
+            try {
+                await firstValueFrom(this.api.createEstablishment(this.establishmentName.trim(), this.activity));
+            }
+            catch (e: any) {
+                await this.handleCreateFailure(e);
+                return;
+            }
+            await this.openCentre();
+        });
+        if (this.createError)
+            this.revealCreateError();
+    }
+    /** Même mécanisme que la fiche publique : focus sans saut puis défilement, sans animation si réduction demandée. */
+    private revealCreateError(): void {
+        requestAnimationFrame(() => {
+            if (!this.active) return;
+            const element = this.createErrorElement?.nativeElement;
+            element?.focus({ preventScroll: true });
+            const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+            element?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+        });
+    }
+    private async handleCreateFailure(e: any): Promise<void> {
+        const status = e instanceof HttpErrorResponse ? e.status : null;
+        if (status === 401 || !this.api.session()) {
+            await this.reconnect();
+            return;
+        }
+        if (status === 409) {
+            const message = this.describe(e);
+            // Un essai précédent a pu créer le centre : vérifier l'état avant d'afficher le refus.
+            if (/déjà associé/i.test(message))
+                await this.verifyCreated(message, message);
+            else
+                this.createError = message;
+            return;
+        }
+        if (status === 0 || (status !== null && status >= 500) || e?.name === 'TimeoutError') {
+            await this.verifyCreated('La création du centre n\'a pas pu être confirmée. Aucun centre n\'a été trouvé : vous pouvez réessayer.', 'Le résultat n\'a pas pu être vérifié. Réessayez dans un instant.');
+            return;
+        }
+        this.createError = this.describe(e);
+    }
+    /** Vérifie si le centre existe (GET /team/me) sans jamais renvoyer de POST. */
+    private async verifyCreated(notFound: string, unverified: string): Promise<void> {
+        try {
+            const context = await firstValueFrom(this.api.me());
+            if (context?.director === true) {
+                await this.openCentre();
+                return;
+            }
+            this.createError = unverified;
+        }
+        catch (e: any) {
+            if (e?.status === 401 || !this.api.session()) {
+                await this.reconnect();
+                return;
+            }
+            if (e?.status === 404) {
+                // Nouvelle tentative possible, uniquement manuelle et après une nouvelle confirmation.
+                this.confirmConversion = false;
+                this.createError = notFound;
+                return;
+            }
+            this.createError = unverified;
+        }
+    }
+    private async openCentre(): Promise<void> {
+        this.access.invalidate();
+        await this.router.navigateByUrl('/establishment/dashboard', { replaceUrl: true });
+    }
+    /*
+     * Session équipe absente ou expirée : déconnexion locale complète (comme logout()), sinon guestGuard
+     * renverrait l'indépendant encore connecté vers /barber/dashboard sans afficher la connexion.
+     */
+    async reconnect(): Promise<void> {
+        this.accountAuth.logout();
+        this.api.clear();
+        this.context = null; this.selected = null; this.bookings = []; this.memberData = {}; this.createdCode = ''; this.loadVersion++; this.dataVersion++;
+        await this.router.navigate(['/login'], { queryParams: { redirect: '/establishment/setup' } });
+    }
     async claim() { await this.run(async () => { await firstValueFrom(this.api.claim(this.invitationCode.replace(/\s/g,'').trim())); this.invitationCode = ''; await this.load(); this.message = 'Demande envoyée. Le directeur doit consulter votre profil et accepter le rattachement.'; }); }
     async savePermissions(m: TeamMember) {
         await this.run(async () => {

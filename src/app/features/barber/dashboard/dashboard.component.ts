@@ -7,6 +7,7 @@ import { CardModule } from 'primeng/card';
 import { TagModule } from 'primeng/tag';
 import { LanguageService } from '../../../core/services/language.service';
 import { SessionService } from '../../../core/services/session.service';
+import { ProfessionalAccessService } from '../../../core/services/professional-access.service';
 import { BarberService } from '../../../core/services/barber.service';
 import { BookingService, WalletTransaction } from '../../../core/services/booking.service';
 import { BarberDashboardResponse } from '../../../core/models/dashboard.models';
@@ -38,6 +39,9 @@ export class DashboardComponent {
   private sessionService = inject(SessionService);
   private barberService = inject(BarberService);
   private bookingService = inject(BookingService);
+  private professionalAccess = inject(ProfessionalAccessService);
+  /** « Créer mon centre » : uniquement si la classification serveur vaut INDEPENDENT (rien en chargement, erreur, directeur, employé). */
+  readonly canCreateCentre = computed(() => this.professionalAccess.state() === 'INDEPENDENT');
 
   isLoading = signal(true);
   showQr = signal(false);
@@ -70,6 +74,8 @@ export class DashboardComponent {
   );
 
   constructor() {
+    // Résultat en cache après la garde : aucune requête supplémentaire dans le cas courant.
+    void this.professionalAccess.resolve();
     this.loadDashboard();
   }
 
