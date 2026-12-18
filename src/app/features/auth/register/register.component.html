@@ -236,9 +236,14 @@
             </small>
           </div>
 
+          <div class="submit-outcome" *ngIf="establishmentError() as outcome" role="alert" aria-live="assertive">
+            <p>{{ outcome.message }}</p>
+            <a *ngIf="outcome.suggestLogin" routerLink="/login">{{ langService.t().signIn }}</a>
+          </div>
+
           <button pButton type="submit" class="submit-btn"
             [label]="isLoading() ? '...' : selectedRole() === 'CLIENT' ? langService.t().createClientAccount : langService.t().createBarberAccount"
-            [disabled]="isLoading()">
+            [disabled]="isLoading()" [attr.aria-busy]="isLoading()">
           </button>
 
           <div class="auth-footer">

@@ -1,5 +1,5 @@
-import { firstValueFrom } from 'rxjs';
-import { TeamService } from '../../../core/services/team.service';
+import { TimeoutError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
@@ -20,6 +20,8 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { TextareaModule } from 'primeng/textarea';
 import { LanguageService } from '../../../core/services/language.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { ProfessionalAccessService } from '../../../core/services/professional-access.service';
+import { EstablishmentActivity } from '../../../core/models/auth.models';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 
 type RegisterRole = 'CLIENT' | 'BARBER';
@@ -52,8 +54,8 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
   styleUrl: './register.component.css'
 })
 export class RegisterComponent implements OnInit {
-  private team=inject(TeamService);
-  centreActivity='ESTHETIQUE';
+  private access=inject(ProfessionalAccessService);
+  centreActivity: EstablishmentActivity = 'ESTHETIQUE';
   businessMode: 'INDEPENDENT' | 'ESTABLISHMENT' = 'INDEPENDENT';
   private fb = inject(FormBuilder);
   private authService = inject(AuthService);
@@ -64,6 +66,8 @@ export class RegisterComponent implements OnInit {
   selectedRole = signal<RegisterRole>('CLIENT');
   isLoading = signal(false);
   errorMessage = signal('');
+  // Inscription centre : message affiché près du bouton d'envoi, avec lien de connexion si utile.
+  establishmentError = signal<{ message: string; suggestLogin: boolean } | null>(null);
   fromBarberButton = signal(false);
 
   // ✅ Ajout de l'option BOTH (Les deux)
@@ -242,6 +246,7 @@ export class RegisterComponent implements OnInit {
 
     this.isLoading.set(true);
     this.errorMessage.set('');
+    this.establishmentError.set(null);
 
     const formValue = this.registerForm.getRawValue();
 
@@ -265,7 +270,7 @@ export class RegisterComponent implements OnInit {
       const allServices = [...selectedPredefined, ...customServicesFormatted];
       const globalPrice = allServices.length > 0 ? allServices[0].price : 0;
 
-      this.authService.registerBarber({
+      const barberPayload = {
         name: formValue.name!,
         email: formValue.email!,
         phone: formValue.phone!,
@@ -276,14 +281,15 @@ export class RegisterComponent implements OnInit {
         price: globalPrice,
         category: this.businessMode==='ESTABLISHMENT'?'BOTH':this.selectedCategory(),
         services: allServices
-      }).subscribe({
-        next: async () => {
-          if(this.businessMode==='ESTABLISHMENT'){
-            try{await firstValueFrom(this.team.createEstablishment(formValue.shopName!,this.centreActivity));await firstValueFrom(this.team.me());await this.router.navigateByUrl('/establishment/dashboard');}
-            catch{await this.router.navigate(['/establishment/setup'],{queryParams:{name:formValue.shopName,activity:this.centreActivity}});}
-            finally{this.isLoading.set(false);}
-            return;
-          }
+      };
+
+      if (this.businessMode === 'ESTABLISHMENT') {
+        this.registerEstablishment({ ...barberPayload, establishmentName: formValue.shopName!, activity: this.centreActivity });
+        return;
+      }
+
+      this.authService.registerBarber(barberPayload).subscribe({
+        next: () => {
           this.isLoading.set(false);this.router.navigate(['/barber/dashboard']);
         },
         error: (error) => {
@@ -310,4 +316,42 @@ export class RegisterComponent implements OnInit {
       }
     });
   }
+
+  /*
+   * Une seule requête atomique. Seul le statut 409 signifie « compte existant ».
+   * Coupure, délai dépassé ou erreur serveur : le résultat est inconnu, aucune relance automatique.
+   * Le dashboard n'est ouvert qu'à travers sa garde, qui vérifie le type DIRECTOR.
+   */
+  private registerEstablishment(payload: Parameters<AuthService['registerEstablishment']>[0]) {
+    this.authService.registerEstablishment(payload).subscribe({
+      next: async () => {
+        try {
+          this.access.invalidate();
+          await this.router.navigateByUrl('/establishment/dashboard');
+        } finally {
+          this.isLoading.set(false);
+        }
+      },
+      error: (error: unknown) => {
+        this.isLoading.set(false);
+        this.establishmentError.set(establishmentRegistrationError(error));
+      }
+    });
+  }
+}
+
+export const ESTABLISHMENT_ACCOUNT_EXISTS = 'Un compte existe déjà avec cet email ou ce téléphone. Connectez-vous pour continuer.';
+export const ESTABLISHMENT_UNCONFIRMED = 'Le résultat de l’inscription n’a pas pu être confirmé. Connectez-vous avec vos identifiants pour vérifier si votre centre a été créé.';
+
+export function establishmentRegistrationError(error: unknown): { message: string; suggestLogin: boolean } {
+  if (error instanceof TimeoutError) return { message: ESTABLISHMENT_UNCONFIRMED, suggestLogin: true };
+  if (error instanceof HttpErrorResponse) {
+    if (error.status === 0 || error.status >= 500) return { message: ESTABLISHMENT_UNCONFIRMED, suggestLogin: true };
+    if (error.status === 409) return { message: ESTABLISHMENT_ACCOUNT_EXISTS, suggestLogin: true };
+    const serverMessage = typeof error.error?.message === 'string' && error.error.message.trim() ? error.error.message : '';
+    return { message: serverMessage || 'Inscription du centre impossible. Vérifiez les informations saisies.', suggestLogin: false };
+  }
+  // Réponse 200 inexploitable : le compte existe, seule l'ouverture de session a échoué.
+  const message = error instanceof Error && error.message ? error.message : ESTABLISHMENT_UNCONFIRMED;
+  return { message, suggestLogin: true };
 }

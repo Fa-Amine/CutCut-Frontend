@@ -120,6 +120,8 @@ export class TeamService {
     }
     private save(s: TeamSession, changed = true): void { this.session.set(s); sessionStorage.setItem('cutcut_team_session', JSON.stringify(s)); if (changed) this.bump(); }
     login(email: string, password: string): Observable<TeamSession> { this.clear(); return this.http.post<TeamSession>(this.base + '/auth/login', { email: email.trim().toLowerCase(), password }).pipe(timeout(15000), tap(s => this.save(s))); }
+    /** Session équipe reçue de l'inscription atomique d'un centre : même stockage que login(). */
+    acceptSession(s: TeamSession): void { this.clear(); this.save(s); }
     registerInvite(input: {
         name: string;
         email: string;

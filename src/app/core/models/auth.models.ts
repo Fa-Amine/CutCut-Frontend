@@ -41,3 +41,22 @@ export interface AuthResponse {
   phone: string;
   role: UserRole;
 }
+
+// Inscription atomique d'un centre : POST /auth/register/establishment.
+export type EstablishmentActivity = 'COIFFURE' | 'ESTHETIQUE' | 'ONGLERIE' | 'SPA' | 'MULTI';
+
+export interface RegisterEstablishmentRequest extends RegisterBarberRequest {
+  establishmentName: string;
+  activity: EstablishmentActivity;
+}
+
+export interface EstablishmentTeamSession {
+  token: string;
+  userId: number;
+  expiresAt: string;
+  hasTeam: boolean;
+}
+
+export interface RegisterEstablishmentResponse extends AuthResponse {
+  teamSession: EstablishmentTeamSession;
+}

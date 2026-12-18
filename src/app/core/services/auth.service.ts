@@ -1,13 +1,15 @@
 import { TeamService } from './team.service';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, tap, switchMap, map, catchError, throwError } from 'rxjs';
+import { Observable, tap, switchMap, map, catchError, throwError, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   AuthResponse,
   LoginRequest,
   RegisterBarberRequest,
-  RegisterClientRequest
+  RegisterClientRequest,
+  RegisterEstablishmentRequest,
+  RegisterEstablishmentResponse
 } from '../models/auth.models';
 import { PrivateHomeService } from './private-home-service.service';
 import { SessionService } from './session.service';
@@ -53,6 +55,28 @@ export class AuthService {
         this.privateHome.lock();
         this.sessionService.setSession(response);
         this.privateHome.acceptLogin(response);
+      })
+    );
+  }
+
+  /*
+   * Inscription d'un centre en une seule requête : compte, centre, membre directeur,
+   * jeton porteur et session équipe sont créés ensemble côté serveur.
+   * Aucune connexion équipe ni création de centre supplémentaire ; aucune relance automatique.
+   */
+  registerEstablishment(payload: RegisterEstablishmentRequest): Observable<AuthResponse> {
+    return this.http.post<RegisterEstablishmentResponse>(`${this.baseUrl}/auth/register/establishment`, payload).pipe(
+      timeout(15000),
+      map(({ teamSession, ...account }) => {
+        if (!teamSession || typeof teamSession.token !== 'string' || !teamSession.token ||
+            teamSession.userId !== account.id || !(Date.parse(teamSession.expiresAt) > Date.now())) {
+          throw new Error("Compte créé. La connexion automatique a échoué : utilisez Connexion avec vos identifiants.");
+        }
+        this.team.acceptSession(teamSession);
+        this.privateHome.lock();
+        this.sessionService.setSession(account);
+        this.privateHome.acceptLogin(account);
+        return account;
       })
     );
   }
