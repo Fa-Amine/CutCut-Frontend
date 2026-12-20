@@ -149,6 +149,11 @@
   color: #171717;
 }
 
+.reservation-ident h3.deleted-account {
+  color: #525252;
+  font-style: italic;
+}
+
 .reservation-ident p {
   margin: 0;
   font-size: 0.82rem;

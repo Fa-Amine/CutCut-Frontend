@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { AuthService } from './auth.service';
 import { SessionService } from './session.service';
 import { TeamService } from './team.service';
-import { BOOKING_ACCESS_DENIED, BOOKING_SESSION_EXPIRED, BookingAuthFailure, bookingLoginRedirect } from './booking-auth-failure';
+import { BOOKING_ACCESS_DENIED, BOOKING_SESSION_EXPIRED, BookingAuthFailure, KNOWN_FORBIDDEN, bookingLoginRedirect } from './booking-auth-failure';
 
 const future = () => new Date(Date.now() + 3_600_000).toISOString();
 const err = (status: number, message?: string) => new HttpErrorResponse({ status, error: message ? { message } : null });
@@ -79,6 +79,33 @@ describe('BookingAuthFailure (web)', () => {
       .toEqual({ kind: 'forbidden', message: 'Utilisez le tableau de bord Équipe pour cette action.' });
     expect(helper.handle(err(403, 'détail inattendu id=42 email=x@y'), used))
       .toEqual({ kind: 'forbidden', message: BOOKING_ACCESS_DENIED });
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('403 : liste fermée exacte des messages serveur ; les anciens messages de propriété ne sont plus relayés', () => {
+    const used = helper.capture();
+    expect([...KNOWN_FORBIDDEN]).toEqual([
+      'Seul un compte client peut réserver.',
+      'Réservez avec votre propre compte client.',
+      'Accès refusé aux réservations de ce client.',
+      'Action réservée au client de la réservation.',
+      'Ces réservations appartiennent à un autre professionnel.',
+      'Utilisez le tableau de bord Équipe pour cette action.',
+      'Action réservée au professionnel de cette réservation.',
+    ]);
+    for (const message of KNOWN_FORBIDDEN) {
+      expect(helper.handle(err(403, message), used)).toEqual({ kind: 'forbidden', message });
+    }
+    for (const removed of ["Cette réservation n'appartient pas à votre compte.", "Cette réservation n'appartient pas à votre compte professionnel."]) {
+      expect(helper.handle(err(403, removed), used)).toEqual({ kind: 'forbidden', message: BOOKING_ACCESS_DENIED });
+    }
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('404 « Réservation introuvable. » : traitement existant, ni déconnexion ni navigation', () => {
+    expect(helper.handle(err(404, 'Réservation introuvable.'), helper.capture()).kind).toBe('other');
     expect(auth.logout).not.toHaveBeenCalled();
     expect(router.navigate).not.toHaveBeenCalled();
   });

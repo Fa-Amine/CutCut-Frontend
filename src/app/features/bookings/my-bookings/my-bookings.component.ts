@@ -8,7 +8,7 @@ import { MessageModule } from 'primeng/message';
 import { LanguageService } from '../../../core/services/language.service';
 import { BookingService } from '../../../core/services/booking.service';
 import { SessionService } from '../../../core/services/session.service';
-import { BookingResponse } from '../../../core/models/booking.models';
+import { ClientBooking } from '../../../core/models/booking.models';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
@@ -39,7 +39,7 @@ export class MyBookingsComponent {
   isLoading = signal(true);
   errorMessage = signal('');
   successMessage = signal('');
-  bookings = signal<BookingResponse[]>([]);
+  bookings = signal<ClientBooking[]>([]);
   activeFilter = signal<FilterType>('ALL');
 
   reviewingBookingId = signal<number | null>(null);
@@ -167,7 +167,7 @@ export class MyBookingsComponent {
     });
   }
 
-  getStatusLabel(booking: BookingResponse): string {
+  getStatusLabel(booking: ClientBooking): string {
     const mapped = this.mapStatus(booking);
     switch (mapped) {
       case 'PENDING': return this.langService.isArabic() ? 'قيد الانتظار' : 'En attente';
@@ -179,7 +179,7 @@ export class MyBookingsComponent {
     }
   }
 
-  getStatusSeverity(booking: BookingResponse): 'success' | 'warn' | 'danger' | 'contrast' | 'info' {
+  getStatusSeverity(booking: ClientBooking): 'success' | 'warn' | 'danger' | 'contrast' | 'info' {
     const mapped = this.mapStatus(booking);
     switch (mapped) {
       case 'PENDING': return 'warn';
@@ -210,7 +210,7 @@ export class MyBookingsComponent {
       .map((part) => part[0]?.toUpperCase() ?? '').join('');
   }
 
-  mapStatus(booking: BookingResponse): UiBookingStatus {
+  mapStatus(booking: ClientBooking): UiBookingStatus {
     const status = booking.status;
     const slotTime = new Date(booking.slot.startTime).getTime();
     const now = Date.now();

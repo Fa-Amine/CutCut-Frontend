@@ -89,11 +89,14 @@
 
             <div class="booking-list" *ngIf="upcomingBookings().length">
               <div class="booking-item" *ngFor="let booking of upcomingBookings()">
-                <div class="booking-avatar">
-                  {{ booking.client.name[0].toUpperCase() }}
+                <div class="booking-avatar" aria-hidden="true">
+                  {{ booking.client ? (booking.client.name.charAt(0).toUpperCase() || '?') : '?' }}
                 </div>
                 <div class="booking-info">
-                  <strong>{{ booking.client.name }}</strong>
+                  <strong *ngIf="booking.client; else deletedClient">{{ booking.client.name }}</strong>
+                  <ng-template #deletedClient>
+                    <strong class="deleted-account">{{ langService.t().deletedClient }}</strong>
+                  </ng-template>
                   <span>{{ formatDate(booking.slot.startTime) }} · {{ formatTime(booking.slot.startTime) }}</span>
                 </div>
                 <p-tag

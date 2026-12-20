@@ -87,6 +87,18 @@ describe('Réservations web : refus 401/403', () => {
       expect(bookingRequests().length).toBe(0);
     });
 
+    it('404 générique sur accept : message affiché, ni déconnexion ni navigation', () => {
+      const component = open();
+      component.acceptBooking(9);
+      http.expectOne(r => r.url.endsWith('/bookings/9/accept'))
+        .flush({ message: 'Réservation introuvable.' }, { status: 404, statusText: 'Not Found' });
+      expect(component.errorMessage()).toBe('Réservation introuvable.');
+      expect(session.userId()).toBe(1);
+      expect(team.session()?.token).toBe('tok-P1');
+      expect(navigate).not.toHaveBeenCalled();
+      expect(bookingRequests().length).toBe(0);
+    });
+
     it('403 avec message inconnu sur cancel-by-barber : « Accès refusé »', () => {
       const component = open();
       component.rejectBooking(8, { status: 'CONFIRMED' } as any);
@@ -115,10 +127,24 @@ describe('Réservations web : refus 401/403', () => {
       http.expectOne(r => r.url.endsWith('/bookings/client/10')).flush([]);
       component.cancelBooking(99);
       http.expectOne(r => r.url.endsWith('/bookings/99/cancel'))
-        .flush({ message: "Cette réservation n'appartient pas à votre compte." }, { status: 403, statusText: 'Forbidden' });
-      expect(component.errorMessage()).toBe("Cette réservation n'appartient pas à votre compte.");
+        .flush({ message: 'Action réservée au client de la réservation.' }, { status: 403, statusText: 'Forbidden' });
+      expect(component.errorMessage()).toBe('Action réservée au client de la réservation.');
       expect(session.userId()).toBe(10);
       expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('404 générique sur annulation (absente ou d\'un autre compte) : message affiché, session conservée, aucune navigation', () => {
+      signIn(10, 'CLIENT', 'tok-C1');
+      const component = TestBed.createComponent(MyBookingsComponent).componentInstance;
+      http.expectOne(r => r.url.endsWith('/bookings/client/10')).flush([]);
+      component.cancelBooking(404);
+      http.expectOne(r => r.url.endsWith('/bookings/404/cancel'))
+        .flush({ message: 'Réservation introuvable.' }, { status: 404, statusText: 'Not Found' });
+      expect(component.errorMessage()).toBe('Réservation introuvable.');
+      expect(session.userId()).toBe(10);
+      expect(team.session()?.token).toBe('tok-C1');
+      expect(navigate).not.toHaveBeenCalled();
+      expect(bookingRequests().length).toBe(0);
     });
   });
 

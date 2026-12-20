@@ -215,6 +215,11 @@
   color: #171717;
 }
 
+.booking-info strong.deleted-account {
+  color: #525252;
+  font-style: italic;
+}
+
 .booking-info span {
   font-size: 0.78rem;
   color: #a3a3a3;

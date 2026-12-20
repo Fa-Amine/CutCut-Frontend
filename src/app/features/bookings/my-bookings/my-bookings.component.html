@@ -55,16 +55,24 @@
         <div class="reservation-card" *ngFor="let booking of upcomingBookings()">
           <div class="reservation-top">
             <div class="reservation-ident">
-              <ng-container *ngIf="booking.barber.photoUrl; else barberAvatar">
-                <img [src]="booking.barber.photoUrl" [alt]="booking.barber.name" class="booking-photo" />
+              <ng-container *ngIf="booking.barber as barber; else barberAvatarDeleted">
+                <ng-container *ngIf="barber.photoUrl; else barberAvatar">
+                  <img [src]="barber.photoUrl" [alt]="barber.name" class="booking-photo" />
+                </ng-container>
+                <ng-template #barberAvatar>
+                  <p-avatar [label]="getInitials(barber.name)" shape="circle" size="xlarge"></p-avatar>
+                </ng-template>
+                <div>
+                  <h3>{{ barber.name }}</h3>
+                  <p>{{ barber.shopName || 'CutCut' }}</p>
+                </div>
               </ng-container>
-              <ng-template #barberAvatar>
-                <p-avatar [label]="getInitials(booking.barber.name)" shape="circle" size="xlarge"></p-avatar>
+              <ng-template #barberAvatarDeleted>
+                <p-avatar icon="pi pi-user" shape="circle" size="xlarge" aria-hidden="true"></p-avatar>
+                <div>
+                  <h3 class="deleted-account">{{ langService.t().deletedProfessional }}</h3>
+                </div>
               </ng-template>
-              <div>
-                <h3>{{ booking.barber.name }}</h3>
-                <p>{{ booking.barber.shopName || 'CutCut' }}</p>
-              </div>
             </div>
             <p-tag [value]="getStatusLabel(booking)" [severity]="getStatusSeverity(booking)"></p-tag>
           </div>
@@ -113,16 +121,24 @@
         <div class="reservation-card past-card" *ngFor="let booking of pastBookings()">
           <div class="reservation-top">
             <div class="reservation-ident">
-              <ng-container *ngIf="booking.barber.photoUrl; else pastBarberAvatar">
-                <img [src]="booking.barber.photoUrl" [alt]="booking.barber.name" class="booking-photo" />
+              <ng-container *ngIf="booking.barber as barber; else pastBarberAvatarDeleted">
+                <ng-container *ngIf="barber.photoUrl; else pastBarberAvatar">
+                  <img [src]="barber.photoUrl" [alt]="barber.name" class="booking-photo" />
+                </ng-container>
+                <ng-template #pastBarberAvatar>
+                  <p-avatar [label]="getInitials(barber.name)" shape="circle" size="xlarge"></p-avatar>
+                </ng-template>
+                <div>
+                  <h3>{{ barber.name }}</h3>
+                  <p>{{ barber.shopName || 'CutCut' }}</p>
+                </div>
               </ng-container>
-              <ng-template #pastBarberAvatar>
-                <p-avatar [label]="getInitials(booking.barber.name)" shape="circle" size="xlarge"></p-avatar>
+              <ng-template #pastBarberAvatarDeleted>
+                <p-avatar icon="pi pi-user" shape="circle" size="xlarge" aria-hidden="true"></p-avatar>
+                <div>
+                  <h3 class="deleted-account">{{ langService.t().deletedProfessional }}</h3>
+                </div>
               </ng-template>
-              <div>
-                <h3>{{ booking.barber.name }}</h3>
-                <p>{{ booking.barber.shopName || 'CutCut' }}</p>
-              </div>
             </div>
             <p-tag [value]="getStatusLabel(booking)" [severity]="getStatusSeverity(booking)"></p-tag>
           </div>
@@ -140,7 +156,7 @@
 
           <!-- Avis seulement si COMPLETED -->
           <div class="reservation-actions" *ngIf="mapStatus(booking) === 'COMPLETED'">
-            <ng-container *ngIf="!reviewedBookings().has(booking.id)">
+            <ng-container *ngIf="booking.barber && !reviewedBookings().has(booking.id)">
               <button *ngIf="reviewingBookingId() !== booking.id"
                 pButton type="button"
                 [label]="langService.t().leaveReview"

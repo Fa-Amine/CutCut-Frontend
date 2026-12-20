@@ -11,7 +11,7 @@ import { ProfessionalAccessService } from '../../../core/services/professional-a
 import { BarberService } from '../../../core/services/barber.service';
 import { BookingService, WalletTransaction } from '../../../core/services/booking.service';
 import { BarberDashboardResponse } from '../../../core/models/dashboard.models';
-import { BookingResponse } from '../../../core/models/booking.models';
+import { ProfessionalBooking } from '../../../core/models/booking.models';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
@@ -48,7 +48,7 @@ export class DashboardComponent {
   qrUrl = computed(() => `${window.location.origin}/barbers/${this.sessionService.userId()}`);
   errorMessage = signal('');
   dashboard = signal<BarberDashboardResponse | null>(null);
-  recentBookings = signal<BookingResponse[]>([]);
+  recentBookings = signal<ProfessionalBooking[]>([]);
   walletTransactions = signal<WalletTransaction[]>([]);
 
   upcomingBookings = computed(() =>

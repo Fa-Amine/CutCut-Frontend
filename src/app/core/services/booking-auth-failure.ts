@@ -16,13 +16,14 @@ export const BOOKING_SESSION_EXPIRED = 'Session absente ou expirée : reconnecte
 export const BOOKING_ACCESS_DENIED = 'Accès refusé.';
 
 // Messages courts du serveur, sans donnée personnelle : affichés tels quels.
-const KNOWN_FORBIDDEN = new Set([
+// Liste fermée : une réservation absente ou d'un autre compte renvoie un 404 générique, traité ailleurs.
+export const KNOWN_FORBIDDEN: ReadonlySet<string> = new Set([
   'Seul un compte client peut réserver.',
   'Réservez avec votre propre compte client.',
-  "Cette réservation n'appartient pas à votre compte.",
+  'Accès refusé aux réservations de ce client.',
+  'Action réservée au client de la réservation.',
   'Ces réservations appartiennent à un autre professionnel.',
   'Utilisez le tableau de bord Équipe pour cette action.',
-  "Cette réservation n'appartient pas à votre compte professionnel.",
   'Action réservée au professionnel de cette réservation.',
 ]);
 

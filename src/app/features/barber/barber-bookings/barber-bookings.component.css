@@ -140,6 +140,11 @@
   font-weight: 700;
 }
 
+.booking-ident h3.deleted-account {
+  color: #525252;
+  font-style: italic;
+}
+
 .booking-ident p {
   margin: 0.25rem 0 0;
   color: #a3a3a3;
