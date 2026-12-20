@@ -1,10 +1,11 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable, catchError, tap, throwError } from 'rxjs';
 import { AuthResponse } from '../models/auth.models';
 import { SessionService } from './session.service';
 import { AdminDashboardResponse } from '../models/admin.models';
 import { environment } from '../../../environments/environment';
+import { SKIP_TEAM_TOKEN } from '../interceptors/auth.interceptor';
 
 export type HomeDocumentType = 'selfie' | 'diploma' | 'cin-front' | 'cin-back';
 export interface HomeDossier {
@@ -18,6 +19,12 @@ export interface HomeApplication {
   city: string; experienceYears: number; experienceDescription: string;
   selfie: File; diploma: File; cinFront: File; cinBack: File;
 }
+/** Commande à domicile attribuée au compte du jeton (GET /barber/home-orders/mine) : champs affichés seulement. */
+export interface AssignedHomeOrder {
+  id: number; clientName: string | null; serviceDescription: string; agreedPrice?: number | null;
+  address?: string | null; note?: string | null; requestedStartAt?: string | null; status: string; createdAt: string;
+}
+export interface AssignedHomeOrderPage { content: AssignedHomeOrder[]; totalPages?: number; number?: number; }
 export interface ProfessionalClassification { accountId: number; professionalType: string; }
 interface PrivateCredential { owner: number; role: 'BARBER' | 'ADMIN'; token: string; expiresAt: number; }
 
@@ -25,7 +32,8 @@ interface PrivateCredential { owner: number; role: 'BARBER' | 'ADMIN'; token: st
 export class PrivateHomeService {
   private readonly http = inject(HttpClient);
   private readonly session = inject(SessionService);
-  private readonly base = environment.apiBaseUrl.replace(/\/$/, '') + '/home-service';
+  private readonly apiRoot = environment.apiBaseUrl.replace(/\/$/, '');
+  private readonly base = this.apiRoot + '/home-service';
   // Tab session only: never place this credential in localStorage, URLs or logs.
   private readonly credential = signal<PrivateCredential | null>(this.restoreCredential());
   // Change à chaque pose ou effacement du jeton : sert de clé de cache sans exposer le jeton.
@@ -129,6 +137,25 @@ export class PrivateHomeService {
       return this.http.post<HomeDossier>(this.base + '/application', body, {headers: this.headers()});
     });
   }
+
+  /*
+   * Commandes à domicile attribuées au compte du jeton domicile (aucun identifiant envoyé).
+   * Jeton domicile seulement : X-Team-Token exclu de ces requêtes.
+   */
+  myHomeOrders(page = 0): Observable<AssignedHomeOrderPage> {
+    return this.protect(() => this.http.get<AssignedHomeOrderPage>(this.apiRoot + '/barber/home-orders/mine', {
+      headers: this.headers(), params: new HttpParams().set('page', String(page)).set('size', '20'), context: this.homeOnly(),
+    }));
+  }
+  startHomeOrder(id: number): Observable<void> { return this.homeOrderAction(id, 'start'); }
+  completeHomeOrder(id: number): Observable<void> { return this.homeOrderAction(id, 'complete'); }
+  cancelHomeOrder(id: number): Observable<void> { return this.homeOrderAction(id, 'cancel'); }
+  private homeOrderAction(id: number, action: 'start' | 'complete' | 'cancel'): Observable<void> {
+    return this.protect(() => this.http.put<void>(this.apiRoot + '/home-orders/' + id + '/' + action, null, {
+      headers: this.headers(), context: this.homeOnly(),
+    }));
+  }
+  private homeOnly(): HttpContext { return new HttpContext().set(SKIP_TEAM_TOKEN, true); }
 
   adminDashboard(): Observable<AdminDashboardResponse> {
     return this.protect(() => this.http.get<AdminDashboardResponse>(

@@ -9,6 +9,17 @@ import { firstValueFrom } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ProfessionalAccessService } from '../../core/services/professional-access.service';
 import { TeamService, TeamContext, TeamMember, TeamBooking, TeamSlot, TeamItem, JoinRequestView, ApplicantProfile, CentreWallet, CentreProfile } from '../../core/services/team.service';
+import { BookingService } from '../../core/services/booking.service';
+import { BookingAuthFailure } from '../../core/services/booking-auth-failure';
+import { SessionService } from '../../core/services/session.service';
+import { LanguageService } from '../../core/services/language.service';
+import { ProfessionalBooking } from '../../core/models/booking.models';
+import { PrivateHomeService, AssignedHomeOrder } from '../../core/services/private-home-service.service';
+/** Retour après reconnexion depuis la section des réservations personnelles (route acceptée par la connexion). */
+const PERSONAL_RETURN = '/employee/dashboard';
+type PersonalAction = 'reject' | 'complete' | 'cancel';
+type HomeOrderAction = 'start' | 'complete' | 'cancel';
+const HOME_MAX_PAGES = 10;
 @Component({ selector: 'app-team', standalone: true, imports: [TeamIconComponent, CommonModule, FormsModule, RouterLink], templateUrl: './team.component.html', styleUrls: ['./team.component.css', './team-management.css', './team-responsive.css', './team-updates.css', './team-redesign.css', './team-profile.css','./team-mobile-shell.css','./team-bookings.css'] })
 export class TeamComponent implements OnInit, OnDestroy {
     readonly api = inject(TeamService);
@@ -16,6 +27,38 @@ export class TeamComponent implements OnInit, OnDestroy {
     private route = inject(ActivatedRoute);
     private router = inject(Router);
     private access = inject(ProfessionalAccessService);
+    private bookingApi = inject(BookingService);
+    private bookingAuth = inject(BookingAuthFailure);
+    private accountSession = inject(SessionService);
+    readonly lang = inject(LanguageService);
+    /*
+     * Employé rattaché : anciennes réservations du profil personnel (GET /bookings/barber/{compte}).
+     * PENDING : refus seulement ; CONFIRMED : terminer ou annuler. Jamais d'acceptation.
+     */
+    personalBookings: ProfessionalBooking[] = [];
+    personalState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
+    personalError = '';
+    personalMessage = '';
+    personalBusyId: number | null = null;
+    personalErrors: Record<number, string> = {};
+    private personalVersion = 0;
+    /*
+     * Employé rattaché : anciennes commandes à domicile attribuées au profil personnel (jeton domicile).
+     * CONFIRMED : démarrer ou annuler ; IN_PROGRESS : terminer. Aucune offre ni nouvelle demande.
+     */
+    private privateHome = inject(PrivateHomeService);
+    homeOrders: AssignedHomeOrder[] = [];
+    homeState: 'idle' | 'loading' | 'ready' | 'error' | 'reconnect' = 'idle';
+    homeError = '';
+    homeMessage = '';
+    homeBusyId: number | null = null;
+    homeCancelId: number | null = null;
+    homeErrors: Record<number, string> = {};
+    private homeVersion = 0;
+    /** Borne de lecture atteinte (10 pages de 20) : des commandes plus anciennes peuvent manquer. */
+    homeTruncated = false;
+    claimError = '';
+    decideError = '';
     context: TeamContext | null = null;
     confirmConversion = false;
     createError = '';
@@ -120,6 +163,8 @@ export class TeamComponent implements OnInit, OnDestroy {
             this.context = c;
             this.bookings = b;
             this.joinRequests = requests;
+            if (c.director) { this.clearPersonalBookings(); this.clearHomeOrders(); }
+            else { void this.loadPersonalBookings(); void this.loadHomeOrders(); }
             if (c.director && this.section === 'centre') await this.loadProfile();
             if (!sectionsFor(c).includes(this.section))
                 this.section = 'overview';
@@ -154,7 +199,7 @@ export class TeamComponent implements OnInit, OnDestroy {
         }
     }
     async login() { await this.run(async () => { await firstValueFrom(this.accountAuth.login({ email: this.email.trim().toLowerCase(), password: this.password })); this.password = ''; await this.load(); }); }
-    logout() { this.accountAuth.logout(); this.api.clear(); this.context = null; this.selected = null; this.bookings = []; this.memberData = {}; this.createdCode = ''; this.loadVersion++; this.dataVersion++; void this.router.navigate(['/login']); }
+    logout() { this.clearPersonalBookings(); this.clearHomeOrders(); this.accountAuth.logout(); this.api.clear(); this.context = null; this.selected = null; this.bookings = []; this.memberData = {}; this.createdCode = ''; this.loadVersion++; this.dataVersion++; void this.router.navigate(['/login']); }
     async register() {
         await this.run(async () => {
             if (this.password !== this.confirmPassword)
@@ -265,7 +310,11 @@ export class TeamComponent implements OnInit, OnDestroy {
         this.context = null; this.selected = null; this.bookings = []; this.memberData = {}; this.createdCode = ''; this.loadVersion++; this.dataVersion++;
         await this.router.navigate(['/login'], { queryParams: { redirect: '/establishment/setup' } });
     }
-    async claim() { await this.run(async () => { await firstValueFrom(this.api.claim(this.invitationCode.replace(/\s/g,'').trim())); this.invitationCode = ''; await this.load(); this.message = 'Demande envoyée. Le directeur doit consulter votre profil et accepter le rattachement.'; }); }
+    async claim() { if (this.busy) return; this.claimError = ''; await this.run(async () => {
+        // Refus (ex. 409 opérations personnelles ouvertes) : message du serveur affiché sous le bouton d'envoi.
+        try { await firstValueFrom(this.api.claim(this.invitationCode.replace(/\s/g,'').trim())); }
+        catch (e) { this.claimError = this.describe(e); return; }
+        this.invitationCode = ''; await this.load(); this.message = 'Demande envoyée. Le directeur doit consulter votre profil et accepter le rattachement.'; }); }
     async savePermissions(m: TeamMember) {
         await this.run(async () => {
             try {
@@ -459,9 +508,13 @@ export class TeamComponent implements OnInit, OnDestroy {
         keptBooked: number;
         retired: number;
     }>('PUT', `/members/${this.selected!.id}/schedule`, { weeks: Number(this.weeks), days: this.weekRows.map(day => ({ dayOfWeek: day.dayOfWeek, active: day.active, startTime: day.startTime || null, endTime: day.endTime || null, breakStart: day.breakStart || null, breakEnd: day.breakEnd || null })) })); await this.loadMember(); this.message = `Planning enregistré : ${result.created} créneaux publiés, ${result.keptBooked} rendez-vous réservés conservés.`; }); }
-    async reviewRequest(request: JoinRequestView) { await this.run(async () => { this.applicant = await firstValueFrom(this.api.request<ApplicantProfile>('GET', `/join-requests/${request.id}`)); }); }
+    async reviewRequest(request: JoinRequestView) { if (!this.busy) this.decideError = ''; await this.run(async () => { this.applicant = await firstValueFrom(this.api.request<ApplicantProfile>('GET', `/join-requests/${request.id}`)); }); }
     async decideRequest(approve: boolean) { if (!this.applicant)
-        return; await this.run(async () => { await firstValueFrom(this.api.request('POST', `/join-requests/${this.applicant!.request.id}/${approve ? 'approve' : 'reject'}`, {})); this.applicant = null; await this.load(); this.message = approve ? 'Professionnel accepté. Vous pouvez maintenant gérer ses permissions et son planning.' : 'Demande refusée.'; }); }
+        return; if (this.busy) return; this.decideError = ''; await this.run(async () => {
+        // Refus (ex. 409 : le candidat a encore des opérations personnelles) : message du serveur sous les boutons de décision.
+        try { await firstValueFrom(this.api.request('POST', `/join-requests/${this.applicant!.request.id}/${approve ? 'approve' : 'reject'}`, {})); }
+        catch (e) { this.decideError = this.describe(e); return; }
+        this.applicant = null; await this.load(); this.message = approve ? 'Professionnel accepté. Vous pouvez maintenant gérer ses permissions et son planning.' : 'Demande refusée.'; }); }
     async cancelMyRequest() { await this.run(async () => { await firstValueFrom(this.api.request('POST', '/join-requests/me/cancel', {})); await this.load(); }); }
     async loadWallet() { if (!this.context?.director)
         return; try {
@@ -516,4 +569,172 @@ export class TeamComponent implements OnInit, OnDestroy {
     async removePhoto(id:number){await this.run(async()=>{const result=await firstValueFrom(this.api.request<CentreProfile>('DELETE',`/centre-profile/photos/${id}`));this.profile={...this.profile!,photos:result.photos,profilePhotoUrl:result.profilePhotoUrl,version:result.version};this.message='Photo retirée.';});}
 
     get pending() { return this.bookings.filter(b => b.status === 'PENDING').length; }
+
+    /** Réservations personnelles encore à clôturer : seuls PENDING et CONFIRMED sont retenus. */
+    get openPersonalBookings() { return this.personalBookings.filter(b => b.status === 'PENDING' || b.status === 'CONFIRMED'); }
+    /** Section réservée à l'employé, visible s'il reste une réservation à traiter, après un échec de chargement ou pour la confirmation de la dernière action. */
+    get showPersonalBookings() { return !!this.context && this.context.director === false && (this.personalState === 'error' || this.openPersonalBookings.length > 0 || !!this.personalMessage); }
+    personalServices(b: ProfessionalBooking) { return b.services?.length ? b.services.map(s => s.name).join(', ') : this.lang.t().personalNoService; }
+    personalClient(b: ProfessionalBooking) { return b.client?.name || this.lang.t().deletedClient; }
+    personalStatus(b: ProfessionalBooking) { return b.status === 'PENDING' ? this.lang.t().personalStatusPending : this.lang.t().personalStatusConfirmed; }
+    private clearPersonalBookings(): void {
+        this.personalVersion++;
+        this.personalBookings = []; this.personalState = 'idle'; this.personalError = ''; this.personalMessage = ''; this.personalErrors = {};
+    }
+    /** Chargement en arrière-plan : un échec reste dans la section, le reste du tableau de bord demeure utilisable. */
+    async loadPersonalBookings(): Promise<void> {
+        const accountId = this.accountSession.userId();
+        if (!this.context || this.context.director !== false || !accountId) { this.clearPersonalBookings(); return; }
+        const version = ++this.personalVersion;
+        this.personalState = 'loading';
+        const used = this.bookingAuth.capture();
+        try {
+            const list = await firstValueFrom(this.bookingApi.getBarberBookings(accountId));
+            if (!this.active || version !== this.personalVersion) return;
+            this.personalBookings = Array.isArray(list) ? list : [];
+            this.personalError = '';
+            this.personalState = 'ready';
+        }
+        catch (e) {
+            if (!this.active || version !== this.personalVersion) return;
+            // 401 : une seule déconnexion, ignorée si la session a déjà changé (« stale ») ; aucune relance automatique.
+            const auth = this.bookingAuth.handle(e, used, PERSONAL_RETURN);
+            this.personalBookings = [];
+            this.personalError = auth.kind === 'expired' || auth.kind === 'forbidden' ? auth.message : this.lang.t().personalLoadFailed;
+            this.personalState = 'error';
+        }
+    }
+    async personalAction(b: ProfessionalBooking, action: PersonalAction): Promise<void> {
+        if (this.personalBusyId !== null) return;
+        if (action === 'reject' ? b.status !== 'PENDING' : b.status !== 'CONFIRMED') return;
+        const accountId = this.accountSession.userId();
+        if (!accountId) return;
+        this.personalBusyId = b.id;
+        this.personalMessage = '';
+        const errors = { ...this.personalErrors };
+        delete errors[b.id];
+        this.personalErrors = errors;
+        const used = this.bookingAuth.capture();
+        try {
+            const request = action === 'reject' ? this.bookingApi.rejectBooking(b.id)
+                : action === 'cancel' ? this.bookingApi.cancelBookingByBarber(b.id, accountId)
+                : this.bookingApi.completeBookingByBarber(b.id, { barberId: accountId });
+            const updated = await firstValueFrom(request);
+            if (!this.active) return;
+            const done = ({ reject: 'REJECTED', complete: 'COMPLETED', cancel: 'CANCELLED' } as const)[action];
+            this.personalBookings = this.personalBookings.map(item => item.id !== b.id ? item : updated?.id === b.id && updated.status ? updated : { ...item, status: done });
+            const t = this.lang.t();
+            this.personalMessage = action === 'reject' ? t.personalRejected : action === 'cancel' ? t.personalCancelled : t.personalCompleted;
+        }
+        catch (e) {
+            if (!this.active) return;
+            const auth = this.bookingAuth.handle(e, used, PERSONAL_RETURN);
+            if (auth.kind === 'stale') return;
+            this.personalErrors = { ...this.personalErrors, [b.id]: auth.kind === 'other' ? this.personalFailure(e) : auth.message };
+        }
+        finally {
+            if (this.personalBusyId === b.id) this.personalBusyId = null;
+        }
+    }
+    /** 404 : message fixe ; 400 et 409 : message du serveur (règles d'annulation, rattachement) ; sinon message générique. */
+    private personalFailure(e: unknown): string {
+        const status = (e as { status?: number } | null)?.status;
+        const reason = (e as { error?: { message?: unknown } } | null)?.error?.message;
+        if (status === 404) return this.lang.t().personalNotFound;
+        if ((status === 400 || status === 409) && typeof reason === 'string' && reason.trim()) return reason;
+        return this.lang.t().personalActionFailed;
+    }
+    /** Commandes à domicile encore à clôturer : seules CONFIRMED et IN_PROGRESS sont retenues. */
+    get openHomeOrders() { return this.homeOrders.filter(o => o.status === 'CONFIRMED' || o.status === 'IN_PROGRESS'); }
+    get showHomeOrders() { return !!this.context && this.context.director === false && (this.homeState === 'error' || this.homeState === 'reconnect' || this.openHomeOrders.length > 0 || this.homeTruncated || !!this.homeMessage); }
+    homeStatus(o: AssignedHomeOrder) { return o.status === 'IN_PROGRESS' ? this.lang.t().homeOrderStatusInProgress : this.lang.t().homeOrderStatusConfirmed; }
+    homeTime(o: AssignedHomeOrder): string {
+        if (!o.requestedStartAt) return this.lang.t().homeOrderAsap;
+        const date = new Date(o.requestedStartAt);
+        if (Number.isNaN(date.getTime())) return this.lang.t().homeOrderAsap;
+        return new Intl.DateTimeFormat('fr-MA', { timeZone: 'Africa/Casablanca', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
+    }
+    private clearHomeOrders(): void {
+        this.homeVersion++;
+        this.homeOrders = []; this.homeState = 'idle'; this.homeError = ''; this.homeMessage = ''; this.homeErrors = {}; this.homeCancelId = null; this.homeTruncated = false;
+    }
+    private homeReconnect(): void {
+        this.homeOrders = []; this.homeState = 'reconnect'; this.homeError = ''; this.homeCancelId = null; this.homeTruncated = false;
+    }
+    /** Sans jeton domicile valide : message de reconnexion, aucun appel. Un 401 efface le jeton (PrivateHomeService) : aucune relance. */
+    async loadHomeOrders(): Promise<void> {
+        if (!this.context || this.context.director !== false) { this.clearHomeOrders(); return; }
+        const version = ++this.homeVersion;
+        if (!this.privateHome.ready()) { this.homeReconnect(); return; }
+        this.homeState = 'loading';
+        try {
+            // Liste triée par date de création, tous statuts confondus : lecture page par page (10 pages au plus).
+            const all: AssignedHomeOrder[] = [];
+            let pageNo = 0;
+            let truncated = false;
+            for (;;) {
+                const page = await firstValueFrom(this.privateHome.myHomeOrders(pageNo));
+                if (!this.active || version !== this.homeVersion) return;
+                if (Array.isArray(page?.content)) all.push(...page.content);
+                const total = Number(page?.totalPages) || 0;
+                const current = Number.isInteger(page?.number) ? Number(page.number) : pageNo;
+                if (current + 1 >= total) break;
+                if (pageNo + 1 >= HOME_MAX_PAGES) { truncated = true; break; }
+                pageNo++;
+            }
+            this.homeOrders = all;
+            this.homeTruncated = truncated;
+            this.homeError = '';
+            this.homeState = 'ready';
+        }
+        catch (e) {
+            if (!this.active || version !== this.homeVersion) return;
+            if ((e as { status?: number } | null)?.status === 401 || !this.privateHome.ready()) { this.homeReconnect(); return; }
+            this.homeOrders = [];
+            this.homeError = this.lang.t().homeOrdersLoadFailed;
+            this.homeState = 'error';
+        }
+    }
+    /** Annuler demande une confirmation explicite avant l'appel. */
+    askHomeCancel(o: AssignedHomeOrder): void { if (this.homeBusyId === null && o.status === 'CONFIRMED') this.homeCancelId = o.id; }
+    keepHomeOrder(): void { this.homeCancelId = null; }
+    async homeAction(o: AssignedHomeOrder, action: HomeOrderAction): Promise<void> {
+        if (this.homeBusyId !== null) return;
+        if (action === 'complete' ? o.status !== 'IN_PROGRESS' : o.status !== 'CONFIRMED') return;
+        if (action === 'cancel' && this.homeCancelId !== o.id) return;
+        const errors = { ...this.homeErrors };
+        delete errors[o.id];
+        this.homeErrors = errors;
+        this.homeMessage = '';
+        if (!this.privateHome.ready()) { this.homeErrors = { ...this.homeErrors, [o.id]: this.lang.t().homeOrdersReconnect }; return; }
+        this.homeBusyId = o.id;
+        try {
+            const request = action === 'start' ? this.privateHome.startHomeOrder(o.id)
+                : action === 'complete' ? this.privateHome.completeHomeOrder(o.id)
+                : this.privateHome.cancelHomeOrder(o.id);
+            await firstValueFrom(request, { defaultValue: undefined });
+            if (!this.active) return;
+            const t = this.lang.t();
+            this.homeCancelId = null;
+            this.homeMessage = action === 'start' ? t.homeOrderStarted : action === 'complete' ? t.homeOrderCompleted : t.homeOrderCancelled;
+            // Le bouton reste désactivé jusqu'à la fin du rechargement : aucun second envoi sur l'ancien statut.
+            await this.loadHomeOrders();
+        }
+        catch (e) {
+            if (!this.active) return;
+            if ((e as { status?: number } | null)?.status === 401 || !this.privateHome.ready()) { this.homeVersion++; this.homeReconnect(); return; }
+            this.homeErrors = { ...this.homeErrors, [o.id]: this.homeFailure(e) };
+        }
+        finally {
+            if (this.homeBusyId === o.id) this.homeBusyId = null;
+        }
+    }
+    /** 400/403/404/409 : message du serveur s'il existe ; sinon message générique. */
+    private homeFailure(e: unknown): string {
+        const status = (e as { status?: number } | null)?.status;
+        const reason = (e as { error?: { message?: unknown } } | null)?.error?.message;
+        if ([400, 403, 404, 409].includes(status ?? 0) && typeof reason === 'string' && reason.trim()) return reason;
+        if (status === 404) return this.lang.t().homeOrderNotFound;
+        return this.lang.t().homeOrderActionFailed;
+    }
 }
