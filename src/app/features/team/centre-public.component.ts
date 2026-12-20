@@ -7,11 +7,13 @@ import { TeamIconComponent } from './team-icon.component';
 import { TeamService, CentreProfile, PublicProfessional, PublicSlot } from '../../core/services/team.service';
 import { SessionService } from '../../core/services/session.service';
 import { BookingService } from '../../core/services/booking.service';
+import { BookingAuthFailure } from '../../core/services/booking-auth-failure';
 @Component({ selector: 'app-centre-public', standalone: true, imports: [CommonModule, FormsModule, RouterLink, TeamIconComponent], templateUrl: './centre-public.component.html', styleUrls: ['./centre-public.component.css', './centre-public-providers.css', './centre-public-booking.css', './centre-public-mobile.css', './centre-reservation-feedback.css'] })
 export class CentrePublicComponent implements OnInit, OnDestroy {
     readonly api = inject(TeamService);
     readonly session = inject(SessionService);
     private booking = inject(BookingService);
+    private bookingAuth = inject(BookingAuthFailure);
     private route = inject(ActivatedRoute);
     private router = inject(Router);
     profile: CentreProfile | null = null;
@@ -119,6 +121,7 @@ export class CentrePublicComponent implements OnInit, OnDestroy {
         this.busy = true;
         this.bookingError = '';
         this.message = '';
+        const used = this.bookingAuth.capture();
         try {
             const response = await firstValueFrom(this.booking.createBooking({ clientId: Number(user.id), barberId: this.providerId, slotId: this.slotId, serviceIds: [...this.serviceIds] }));
             // Confirm immediately after the successful API response, before refreshing availability.
@@ -134,6 +137,10 @@ export class CentrePublicComponent implements OnInit, OnDestroy {
             await this.load();
             this.revealFeedback();
         } catch (error: any) {
+            // 401 : reconnexion avec retour sur cette fiche ; 403 : refus affiché, sans déconnexion.
+            const auth = this.bookingAuth.handle(error, used, '/centres/' + this.ownerId);
+            if (auth.kind === 'stale') return;
+            if (auth.kind !== 'other') { this.bookingError = auth.message; this.revealFeedback(); return; }
             const uncertain = !error?.status || error.status >= 500;
             this.bookingUncertain = uncertain;
             this.bookingError = uncertain

@@ -11,6 +11,7 @@ import { BookingResponse } from '../../../core/models/booking.models';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { BookingAuthFailure, BookingSessionSnapshot } from '../../../core/services/booking-auth-failure';
 
 @Component({
   selector: 'app-barber-bookings',
@@ -25,6 +26,7 @@ import { EmptyStateComponent } from '../../../shared/components/empty-state/empt
 export class BarberBookingsComponent implements OnDestroy {
   private bookingService = inject(BookingService);
   private sessionService = inject(SessionService);
+  private bookingAuth = inject(BookingAuthFailure);
   langService = inject(LanguageService);
 
   isLoading = signal(true);
@@ -112,19 +114,21 @@ export class BarberBookingsComponent implements OnDestroy {
     }
     this.isLoading.set(true);
     this.errorMessage.set('');
+    const used = this.bookingAuth.capture();
     this.bookingService.getBarberBookings(barberId).subscribe({
       next: (response) => {
         this.bookings.set(response);
         this.isLoading.set(false);
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible de charger les reservations.');
         this.isLoading.set(false);
+        this.errorMessage.set(this.describe(error, used, 'Impossible de charger les reservations.'));
       }
     });
   }
 
   acceptBooking(bookingId: number) {
+    const used = this.bookingAuth.capture();
     this.bookingService.acceptBooking(bookingId).subscribe({
       next: (updatedBooking) => {
         this.bookings.update((items) =>
@@ -135,7 +139,7 @@ export class BarberBookingsComponent implements OnDestroy {
         this.loadBookings();
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible d\'accepter la reservation.');
+        this.errorMessage.set(this.describe(error, used, 'Impossible d\'accepter la reservation.'));
       }
     });
   }
@@ -145,6 +149,7 @@ export class BarberBookingsComponent implements OnDestroy {
     if (!barberId) return;
 
     if (booking.status === 'CONFIRMED' || booking.status === 'ACCEPTED') {
+      const used = this.bookingAuth.capture();
       this.bookingService.cancelBookingByBarber(bookingId, Number(barberId)).subscribe({
         next: (updatedBooking) => {
           this.bookings.update((items) =>
@@ -155,10 +160,11 @@ export class BarberBookingsComponent implements OnDestroy {
           this.loadBookings();
         },
         error: (error) => {
-          this.errorMessage.set(error?.error?.message || 'Impossible d\'annuler la reservation.');
+          this.errorMessage.set(this.describe(error, used, 'Impossible d\'annuler la reservation.'));
         }
       });
     } else {
+      const used = this.bookingAuth.capture();
       this.bookingService.rejectBooking(bookingId).subscribe({
         next: (updatedBooking) => {
           this.bookings.update((items) =>
@@ -169,7 +175,7 @@ export class BarberBookingsComponent implements OnDestroy {
           this.loadBookings();
         },
         error: (error) => {
-          this.errorMessage.set(error?.error?.message || 'Impossible de rejeter la reservation.');
+          this.errorMessage.set(this.describe(error, used, 'Impossible de rejeter la reservation.'));
         }
       });
     }
@@ -178,6 +184,7 @@ export class BarberBookingsComponent implements OnDestroy {
   completeBooking(bookingId: number) {
     const barberId = this.sessionService.userId();
     if (!barberId) return;
+    const used = this.bookingAuth.capture();
     this.bookingService.completeBookingByBarber(bookingId, {
       barberId: Number(barberId)
     }).subscribe({
@@ -190,9 +197,16 @@ export class BarberBookingsComponent implements OnDestroy {
         this.loadBookings();
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible de terminer la reservation.');
+        this.errorMessage.set(this.describe(error, used, 'Impossible de terminer la reservation.'));
       }
     });
+  }
+
+  /** 401 : reconnexion (rien si la session a changé entre-temps) ; 403 : accès refusé ; sinon message existant. */
+  private describe(error: any, used: BookingSessionSnapshot, fallback: string): string {
+    const auth = this.bookingAuth.handle(error, used);
+    if (auth.kind === 'stale') return this.errorMessage();
+    return auth.kind === 'other' ? error?.error?.message || fallback : auth.message;
   }
 
   getStatusLabel(booking: BookingResponse): string {

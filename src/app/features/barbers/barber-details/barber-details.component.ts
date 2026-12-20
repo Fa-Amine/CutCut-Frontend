@@ -17,6 +17,7 @@ import { BarberDetails } from '../../../core/models/barber.models';
 import { AvailabilityService } from '../../../core/services/availability.service';
 import { AvailabilitySlot } from '../../../core/models/availability.models';
 import { BookingService } from '../../../core/services/booking.service';
+import { BookingAuthFailure } from '../../../core/services/booking-auth-failure';
 import { BarberServiceService } from '../../../core/services/barber-service.service';
 import { SessionService } from '../../../core/services/session.service';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
@@ -74,6 +75,7 @@ export class BarberDetailsComponent implements OnDestroy {
   private barberService = inject(BarberService);
   private availabilityService = inject(AvailabilityService);
   private bookingService = inject(BookingService);
+  private bookingAuth = inject(BookingAuthFailure);
   private barberServiceService = inject(BarberServiceService);
   private messageService = inject(MessageService);
   sessionService = inject(SessionService);
@@ -290,6 +292,7 @@ export class BarberDetailsComponent implements OnDestroy {
     this.isBooking.set(true);
     this.errorMessage.set('');
 
+    const used = this.bookingAuth.capture();
     this.bookingService.createBooking({
       clientId,
       barberId: barber.id,
@@ -312,6 +315,10 @@ export class BarberDetailsComponent implements OnDestroy {
       },
       error: (error) => {
         this.isBooking.set(false);
+        // 401/403 : aucune relance ni rechargement des créneaux.
+        const auth = this.bookingAuth.handle(error, used);
+        if (auth.kind === 'stale') return;
+        if (auth.kind !== 'other') { this.errorMessage.set(auth.message); return; }
         const rawMessage = error?.error?.message || error?.error?.error || error?.message || '';
         const normalized = String(rawMessage).toLowerCase();
         if (normalized.includes('slot') || normalized.includes('booked') ||

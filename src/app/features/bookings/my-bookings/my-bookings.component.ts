@@ -13,6 +13,7 @@ import { LoadingSpinnerComponent } from '../../../shared/components/loading-spin
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ReviewService } from '../../../core/services/review.service';
+import { BookingAuthFailure } from '../../../core/services/booking-auth-failure';
 
 type UiBookingStatus = 'PENDING' | 'CONFIRMED' | 'AWAITING' | 'COMPLETED' | 'CANCELLED';
 type FilterType = 'ALL' | 'PENDING' | 'CONFIRMED' | 'AWAITING' | 'COMPLETED' | 'CANCELLED';
@@ -32,6 +33,7 @@ export class MyBookingsComponent {
   private bookingService = inject(BookingService);
   private sessionService = inject(SessionService);
   private reviewService = inject(ReviewService);
+  private bookingAuth = inject(BookingAuthFailure);
   langService = inject(LanguageService);
 
   isLoading = signal(true);
@@ -90,6 +92,7 @@ export class MyBookingsComponent {
     }
     this.isLoading.set(true);
     this.errorMessage.set('');
+    const used = this.bookingAuth.capture();
     this.bookingService.getClientBookings(clientId).subscribe({
       next: (response) => {
         this.bookings.set(response);
@@ -105,8 +108,10 @@ export class MyBookingsComponent {
         });
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible de charger les reservations.');
         this.isLoading.set(false);
+        const auth = this.bookingAuth.handle(error, used);
+        if (auth.kind === 'stale') return;
+        this.errorMessage.set(auth.kind !== 'other' ? auth.message : error?.error?.message || 'Impossible de charger les reservations.');
       }
     });
   }
@@ -116,6 +121,7 @@ export class MyBookingsComponent {
     if (!clientId) return;
     this.errorMessage.set('');
     this.successMessage.set('');
+    const used = this.bookingAuth.capture();
     this.bookingService.cancelBookingByClient(bookingId, { clientId }).subscribe({
       next: (updatedBooking) => {
         this.bookings.update(items =>
@@ -125,7 +131,9 @@ export class MyBookingsComponent {
         setTimeout(() => this.successMessage.set(''), 2500);
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible d\'annuler la reservation.');
+        const auth = this.bookingAuth.handle(error, used);
+        if (auth.kind === 'stale') return;
+        this.errorMessage.set(auth.kind !== 'other' ? auth.message : error?.error?.message || 'Impossible d\'annuler la reservation.');
       }
     });
   }
