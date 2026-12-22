@@ -9,6 +9,7 @@ import { CardModule } from 'primeng/card';
 import { LanguageService } from '../../../core/services/language.service';
 import { AuthService, authError } from '../../../core/services/auth.service';
 import { redirectAfterLogin } from '../../../core/navigation';
+import { GoogleSignInComponent } from '../shared/google-sign-in.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 
 @Component({
@@ -17,7 +18,7 @@ import { ErrorAlertComponent } from '../../../shared/components/error-alert/erro
   imports: [
     CommonModule, ReactiveFormsModule, RouterLink,
     InputTextModule, PasswordModule, ButtonModule, CardModule,
-    ErrorAlertComponent
+    ErrorAlertComponent, GoogleSignInComponent
   ],
   templateUrl: './login.component.html',
   styleUrl: './login.component.css'
@@ -55,6 +56,7 @@ export class LoginComponent implements OnInit {
       this.location.back();
     }
   }
+  showError(message: string) { this.errorMessage.set(message && this.langService.tr(message)); }
   onSubmit() {
     if (this.loginForm.invalid) {
       this.loginForm.markAllAsTouched();

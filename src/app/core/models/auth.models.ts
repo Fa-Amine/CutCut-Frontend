@@ -47,4 +47,12 @@ export interface AuthResponse {
   email: string;
   phone: string;
   role: UserRole;
+  /** Google seulement : l'ancien mot de passe d'un email jamais confirmé a été annulé. */
+  passwordRemoved?: boolean;
 }
+
+/** Aucun compte pour cette adresse Google : il manque le téléphone. */
+export interface GoogleRegistrationNeeded { needsRegistration: true; name: string | null; email: string; }
+
+/** Confirmation d'une suppression : mot de passe, ou nouvelle connexion Google. */
+export type DeletionProof = { password: string } | { googleCredential: string };

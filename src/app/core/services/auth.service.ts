@@ -1,9 +1,11 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { Observable, map, timeout } from 'rxjs';
+import { Observable, map, tap, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   AuthResponse,
+  DeletionProof,
+  GoogleRegistrationNeeded,
   LoginRequest,
   RegisterBarberRequest,
   RegisterClientRequest,
@@ -23,6 +25,18 @@ export class AuthService {
     return this.authenticate('/auth/login', { ...payload, email: normalize(payload.email) });
   }
 
+  /** Ouvre la session, ou indique que le téléphone manque pour créer le compte. */
+  google(credential: string): Observable<AuthResponse | GoogleRegistrationNeeded> {
+    return this.http.post<AuthResponse | GoogleRegistrationNeeded>(`${this.baseUrl}/auth/google`, { credential }).pipe(
+      timeout(20000),
+      map(response => 'needsRegistration' in response ? response : this.accept(response, '/auth/google', false)),
+    );
+  }
+
+  registerWithGoogle(credential: string, name: string, phone: string): Observable<AuthResponse> {
+    return this.authenticate('/auth/google/register', { credential, name, phone });
+  }
+
   registerClient(payload: RegisterClientRequest): Observable<AuthResponse> {
     return this.authenticate('/auth/register/client', { ...payload, email: normalize(payload.email) });
   }
@@ -37,12 +51,16 @@ export class AuthService {
   }
 
   forgotPassword(email: string): Observable<{ message: string }> {
-    return this.http.post<{ message: string }>(`${this.baseUrl}/auth/password-reset/request`, { email: normalize(email) });
+    return this.http.post<{ message: string }>(`${this.baseUrl}/auth/password-reset/request`, { email: normalize(email) }).pipe(timeout(30000));
   }
 
   resetPassword(email: string, code: string, newPassword: string): Observable<{ message: string }> {
     return this.http.post<{ message: string }>(
-      `${this.baseUrl}/auth/password-reset/confirm`, { email: normalize(email), code: code.trim(), newPassword });
+      `${this.baseUrl}/auth/password-reset/confirm`, { email: normalize(email), code: code.trim(), newPassword }).pipe(
+      timeout(20000),
+      // Le serveur a fermé toutes les sessions du compte.
+      tap(() => this.closeLocal()),
+    );
   }
 
   /** Déconnexion immédiate sur le navigateur ; le jeton est ensuite révoqué sur le serveur, au mieux. */
@@ -55,9 +73,9 @@ export class AuthService {
     }).subscribe({ error: () => undefined });
   }
 
-  /** Suppression définitive. Le serveur vérifie le mot de passe et révoque toutes les sessions. */
-  deleteAccount(password: string): Observable<void> {
-    return this.http.post<void>(`${this.baseUrl}/account/delete`, { password }).pipe(
+  /** Suppression définitive. Le serveur vérifie le mot de passe (ou Google) et révoque toutes les sessions. */
+  deleteAccount(proof: DeletionProof): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/account/delete`, proof).pipe(
       timeout(30000),
       map(() => this.closeLocal()),
     );
@@ -70,16 +88,18 @@ export class AuthService {
   private authenticate(path: string, body: object, hasTeam = false): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(this.baseUrl + path, body).pipe(
       timeout(20000),
-      map(response => {
-        if (!this.session.open(response)) {
-          throw new Error(path === '/auth/login'
-            ? 'Le serveur n’a pas retourné une session complète. Réessaie dans un instant.'
-            : 'Ton compte a été créé, mais la connexion automatique a échoué. Ouvre Connexion et utilise tes identifiants.');
-        }
-        this.team.adopt(hasTeam);
-        return response;
-      }),
+      map(response => this.accept(response, path, hasTeam)),
     );
+  }
+
+  private accept(response: AuthResponse, path: string, hasTeam: boolean): AuthResponse {
+    if (!this.session.open(response)) {
+      throw new Error(path.includes('/register')
+        ? 'Ton compte a été créé, mais la connexion automatique a échoué. Ouvre Connexion et utilise tes identifiants.'
+        : 'Le serveur n’a pas retourné une session complète. Réessaie dans un instant.');
+    }
+    this.team.adopt(hasTeam);
+    return response;
   }
 
   private closeLocal(): void {

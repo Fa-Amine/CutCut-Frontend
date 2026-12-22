@@ -2,7 +2,7 @@ import { Injectable, computed, signal } from '@angular/core';
 import { AuthResponse } from '../models/auth.models';
 
 export type UserRole = 'GUEST' | 'CLIENT' | 'BARBER' | 'ADMIN';
-export type Account = Omit<AuthResponse, 'homeServiceToken'>;
+export type Account = Omit<AuthResponse, 'homeServiceToken' | 'passwordRemoved'>;
 
 /*
  * Session unique du site : un jeton opaque délivré par le serveur, envoyé dans « Authorization: Bearer ».
@@ -39,7 +39,7 @@ export class SessionService {
 
   /** Ouvre la session. Faux si la réponse du serveur est incomplète : rien n'est alors enregistré. */
   open(response: AuthResponse): boolean {
-    const { homeServiceToken: token, ...account } = response;
+    const { homeServiceToken: token, passwordRemoved: _, ...account } = response;
     if (!token || !valid(token, account)) return false;
     try {
       localStorage.setItem(USER_KEY, JSON.stringify(account));

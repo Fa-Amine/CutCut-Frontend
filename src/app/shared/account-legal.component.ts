@@ -1,20 +1,30 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { AccountSecurity, AccountSecurityService } from '../core/services/account-security.service';
 import { AuthService } from '../core/services/auth.service';
 import { LanguageService } from '../core/services/language.service';
 import { PRIVACY_URL } from './legal';
+import { GoogleButtonComponent } from './google-button.component';
 import { TrPipe } from './tr.pipe';
 
-/** Confidentialité et suppression définitive du compte, communes à tous les espaces. */
+/** Email, confidentialité et suppression définitive du compte, communes à tous les espaces. */
 @Component({
   selector: 'app-account-legal',
   standalone: true,
-  imports: [FormsModule, TrPipe],
+  imports: [FormsModule, RouterLink, GoogleButtonComponent, TrPipe],
   template: `
     <section class="legal">
       <h2>{{ 'Confidentialité et compte' | tr }}</h2>
+      @if (security(); as account) {
+        @if (account.emailVerified) {
+          <p class="email"><span>{{ account.email }}</span><strong class="ok">{{ 'E-mail confirmé' | tr }}</strong></p>
+        } @else if (emailEnabled()) {
+          <p class="email"><span>{{ account.email }}</span><strong>{{ 'E-mail non confirmé' | tr }}</strong></p>
+          <a class="confirm-email" routerLink="/confirm-email" [queryParams]="{ next: here }">{{ 'Confirmer mon e-mail' | tr }}</a>
+        }
+      }
       <a [href]="privacyUrl" target="_blank" rel="noopener">{{ 'Politique de confidentialité' | tr }}</a>
 
       @if (!open()) {
@@ -24,13 +34,21 @@ import { TrPipe } from './tr.pipe';
           <h3 id="delete-title">{{ 'Supprimer définitivement ton compte ?' | tr }}</h3>
           <p>{{ 'Ton profil, tes photos, tes messages, tes adresses et tes documents seront effacés. Tes rendez-vous à venir seront annulés et ton solde sera perdu. Cette action est irréversible.' | tr }}</p>
           <p>{{ 'L’historique financier est conservé sans ton nom, pour la comptabilité.' | tr }}</p>
-          <label for="delete-password">{{ 'Confirme avec ton mot de passe' | tr }}</label>
-          <input id="delete-password" type="password" name="password" autocomplete="current-password"
-            [(ngModel)]="password" [disabled]="busy()" required />
+          @if (hasPassword()) {
+            <label for="delete-password">{{ 'Confirme avec ton mot de passe' | tr }}</label>
+            <input id="delete-password" type="password" name="password" autocomplete="current-password"
+              [(ngModel)]="password" [disabled]="busy()" required />
+          } @else {
+            <p>{{ (googleCredential() ? 'Compte Google confirmé. Tu peux terminer la suppression.' : 'Ton compte n’a pas de mot de passe. Confirme avec Google, ou choisis un mot de passe.') | tr }}</p>
+            @if (!googleCredential()) {
+              <app-google-button (credential)="googleCredential.set($event)" />
+              <a routerLink="/forgot-password">{{ 'Choisir un mot de passe' | tr }}</a>
+            }
+          }
           @if (error()) { <p class="error" role="alert">{{ error() | tr }}</p> }
           <div class="actions">
             <button type="button" (click)="open.set(false)" [disabled]="busy()">{{ 'Garder mon compte' | tr }}</button>
-            <button type="submit" class="danger" [disabled]="busy() || !password">
+            <button type="submit" class="danger" [disabled]="busy() || !canRemove()">
               {{ (busy() ? 'Suppression…' : 'Supprimer définitivement') | tr }}
             </button>
           </div>
@@ -51,6 +69,12 @@ import { TrPipe } from './tr.pipe';
     .actions button { flex: 1 1 140px; min-height: 48px; border-radius: 12px; font-weight: 600; font-size: 14px; background: #eceeeb; color: #101d18; }
     .actions .danger { background: #b3261e; color: #fff; }
     .actions button:disabled { opacity: .55; }
+    .email { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 14px; }
+    .email span { overflow-wrap: anywhere; min-width: 0; }
+    .email strong { font-weight: 700; color: #8a5a00; }
+    .email .ok { color: #1c6b3f; }
+    a.confirm-email { justify-self: start; justify-content: center; padding: 0 24px; border-radius: 999px; background: #171717; color: #fff; font-weight: 600; text-decoration: none; }
+    @media (max-width: 640px) { a.confirm-email { justify-self: stretch; } }
     .link.danger, .error { color: #b3261e; }
   `],
 })
@@ -65,17 +89,33 @@ export class AccountLegalComponent {
   readonly error = signal('');
   password = '';
 
+  private readonly accountSecurity = inject(AccountSecurityService);
+  readonly here = this.router.url.split(/[?#]/)[0];
+  readonly security = signal<AccountSecurity | null>(null);
+  readonly emailEnabled = computed(() => this.accountSecurity.config().emailEnabled);
+  /** Sans réponse du serveur, le mot de passe reste demandé. */
+  readonly hasPassword = computed(() => this.security()?.hasPassword !== false);
+  readonly googleCredential = signal('');
+
+  constructor() {
+    this.accountSecurity.load();
+    this.accountSecurity.status().subscribe({ next: value => this.security.set(value), error: () => undefined });
+  }
+
+  canRemove(): boolean { return this.hasPassword() ? !!this.password : !!this.googleCredential(); }
+
   show(): void {
+    this.googleCredential.set('');
     this.password = '';
     this.error.set('');
     this.open.set(true);
   }
 
   remove(): void {
-    if (this.busy() || !this.password) return;
+    if (this.busy() || !this.canRemove()) return;
     this.busy.set(true);
     this.error.set('');
-    this.auth.deleteAccount(this.password).subscribe({
+    this.auth.deleteAccount(this.hasPassword() ? { password: this.password } : { googleCredential: this.googleCredential() }).subscribe({
       next: () => {
         this.password = '';
         this.open.set(false);
@@ -85,6 +125,7 @@ export class AccountLegalComponent {
       error: (error: unknown) => {
         this.busy.set(false);
         this.password = '';
+        this.googleCredential.set('');
         this.error.set(this.describe(error));
       },
     });

@@ -16,7 +16,7 @@
             <p>{{ currentSubtitle }}</p>
           </div>
 
-          <app-error-alert *ngIf="errorMessage()" [title]="langService.t().error" [message]="errorMessage()"></app-error-alert>
+          <app-error-alert [showReload]="false" *ngIf="errorMessage()" [title]="langService.t().error" [message]="errorMessage()"></app-error-alert>
 
           <!-- TOGGLE ROLE -->
           <div class="role-toggle" *ngIf="!fromBarberButton()">
@@ -37,6 +37,8 @@
               {{ langService.t().barber }}
             </button>
           </div>
+
+          <app-google-sign-in *ngIf="selectedRole() === 'CLIENT'" [first]="true" (failed)="showError($event)" />
 
           <!-- CHAMPS COMMUNS -->
           <div class="form-group">

@@ -1,100 +1,81 @@
 import { Component, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { RouterLink, Router } from '@angular/router';
+import { RouterLink } from '@angular/router';
+import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { PasswordModule } from 'primeng/password';
-import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
+import { finalize } from 'rxjs';
+import { AuthService } from '../../../core/services/auth.service';
 import { LanguageService } from '../../../core/services/language.service';
-import { AuthService, authError } from '../../../core/services/auth.service';
-import { PASSWORD_RULE, validPassword } from '../password-rule';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
+import { TrPipe } from '../../../shared/tr.pipe';
+import { PASSWORD_RULE, validPassword } from '../password-rule';
+import { AuthShellComponent } from '../shared/auth-shell.component';
+import { resendTimer } from '../shared/resend-timer';
+
+export function resetFailure(error: unknown, confirming: boolean): string {
+  if (!(error instanceof HttpErrorResponse)) return 'Le serveur ne répond pas. Réessaie dans un instant.';
+  if (error.status === 0) return 'Connexion au serveur impossible. Vérifie ta connexion.';
+  if (error.status === 404 || error.status === 405) return 'La récupération du mot de passe est indisponible. Contacte CutCut.';
+  if (error.status === 429) return 'Trop de demandes. Patiente avant de réessayer.';
+  if (error.status === 400) return confirming ? 'Code invalide, expiré ou nombre de tentatives dépassé. Vérifie aussi ton nouveau mot de passe.' : 'Vérifie ton adresse e-mail.';
+  return 'L’envoi ou la vérification n’a pas pu être confirmé. Patiente puis réessaie.';
+}
 
 @Component({
   selector: 'app-forgot-password',
   standalone: true,
-  imports: [
-    CommonModule, FormsModule, RouterLink,
-    InputTextModule, PasswordModule, ButtonModule, CardModule,
-    ErrorAlertComponent
-  ],
+  imports: [FormsModule, RouterLink, InputTextModule, PasswordModule, ButtonModule, AuthShellComponent, ErrorAlertComponent, TrPipe],
   templateUrl: './forgot-password.component.html',
-  styleUrl: './forgot-password.component.css'
+  styleUrl: '../login/login.component.css',
 })
 export class ForgotPasswordComponent {
-  private authService = inject(AuthService);
-  private router = inject(Router);
-  langService = inject(LanguageService);
+  private readonly auth = inject(AuthService);
+  readonly lang = inject(LanguageService);
+  readonly timer = resendTimer();
+  readonly passwordRule = PASSWORD_RULE;
 
-  // ✅ Étape 1 = saisie email, Étape 2 = code + nouveau mot de passe
-  step = signal<1 | 2>(1);
-  isLoading = signal(false);
-  errorMessage = signal('');
-  successMessage = signal('');
-
+  readonly step = signal<'email' | 'code' | 'done'>('email');
+  readonly busy = signal(false);
+  readonly error = signal('');
   email = '';
   code = '';
   newPassword = '';
   confirmPassword = '';
 
-  requestCode() {
-    if (!this.email) {
-      this.errorMessage.set('Veuillez entrer votre email.');
-      return;
-    }
-    this.isLoading.set(true);
-    this.errorMessage.set('');
-    this.successMessage.set('');
-
-    this.authService.forgotPassword(this.email).subscribe({
-      next: (response) => {
-        this.isLoading.set(false);
-        this.successMessage.set(response.message || 'Code envoye !');
-        this.step.set(2);
-      },
-      error: (error) => {
-        this.isLoading.set(false);
-        this.errorMessage.set(this.langService.tr(authError(error)));
-      }
+  requestCode(): void {
+    if (this.busy() || this.timer.seconds() > 0) return;
+    this.email = this.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.email)) { this.error.set('Vérifie ton adresse e-mail.'); return; }
+    this.busy.set(true);
+    this.error.set('');
+    // Aussi après une coupure : l'envoi a peut-être eu lieu, ne pas en déclencher un second.
+    this.timer.start();
+    this.auth.forgotPassword(this.email).pipe(finalize(() => this.busy.set(false))).subscribe({
+      next: () => { this.code = ''; this.step.set('code'); },
+      error: error => this.error.set(resetFailure(error, false)),
     });
   }
 
-  resetPassword() {
-    if (!this.code || !this.newPassword || !this.confirmPassword) {
-      this.errorMessage.set('Veuillez remplir tous les champs.');
-      return;
-    }
-    if (!validPassword(this.newPassword)) {
-      this.errorMessage.set(this.langService.tr(PASSWORD_RULE));
-      return;
-    }
-    if (this.newPassword !== this.confirmPassword) {
-      this.errorMessage.set('Les mots de passe ne correspondent pas.');
-      return;
-    }
-    this.isLoading.set(true);
-    this.errorMessage.set('');
-
-    this.authService.resetPassword(this.email, this.code, this.newPassword).subscribe({
-      next: () => {
-        this.isLoading.set(false);
-        this.successMessage.set('Mot de passe reinitialise ! Redirection vers la connexion...');
-        setTimeout(() => this.router.navigate(['/login']), 2000);
-      },
-      error: (error) => {
-        this.isLoading.set(false);
-        this.errorMessage.set(this.langService.tr(authError(error)));
-      }
+  resetPassword(): void {
+    if (this.busy()) return;
+    if (!/^\d{6}$/.test(this.code.trim())) { this.error.set('Le code doit contenir 6 chiffres.'); return; }
+    if (!validPassword(this.newPassword)) { this.error.set(PASSWORD_RULE); return; }
+    if (this.newPassword !== this.confirmPassword) { this.error.set('Les deux mots de passe doivent être identiques.'); return; }
+    this.busy.set(true);
+    this.error.set('');
+    this.auth.resetPassword(this.email, this.code, this.newPassword).pipe(finalize(() => this.busy.set(false))).subscribe({
+      next: () => { this.clearSecrets(); this.step.set('done'); },
+      error: error => this.error.set(resetFailure(error, true)),
     });
   }
 
-  backToStep1() {
-    this.step.set(1);
-    this.errorMessage.set('');
-    this.successMessage.set('');
-    this.code = '';
-    this.newPassword = '';
-    this.confirmPassword = '';
+  changeEmail(): void {
+    this.clearSecrets();
+    this.error.set('');
+    this.step.set('email');
   }
+
+  private clearSecrets(): void { this.code = this.newPassword = this.confirmPassword = ''; }
 }

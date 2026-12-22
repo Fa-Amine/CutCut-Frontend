@@ -232,3 +232,51 @@
   }
 }
 .login-notice { padding: 0.85rem 1rem; border-radius: 12px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-size: 0.9rem; }
+
+
+/* Pages du compte : code, aides et liens secondaires. */
+.forgot-link {
+  align-self: flex-end;
+  color: #171717;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.hint { margin: 0; color: #64748b; font-size: 0.84rem; line-height: 1.5; }
+.hint a { color: #171717; font-weight: 600; }
+.sent-to { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
+.form-header .sent-to { margin-top: 0.6rem; }
+.sent-to strong { color: #0f172a; overflow-wrap: anywhere; }
+
+:host ::ng-deep .p-inputtext.code { font-size: 1.35rem; font-weight: 700; letter-spacing: 0.5rem; }
+:host ::ng-deep input.p-inputtext.locked { background: #f1f5f9 !important; color: #64748b !important; }
+
+.auth-footer.spread { justify-content: space-between; }
+.auth-footer.spread .link:only-child { margin-inline-start: auto; }
+
+.link {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #171717;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.link:hover:enabled { text-decoration: underline; }
+.link:disabled { color: #64748b; cursor: default; }
+
+.done-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: #171717;
+  color: #fff;
+  font-size: 1.6rem;
+  font-weight: 700;
+}

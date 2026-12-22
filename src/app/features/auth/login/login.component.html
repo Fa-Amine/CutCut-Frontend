@@ -15,9 +15,9 @@
             ← {{ langService.lang() === 'ar' ? 'رجوع' : 'Retour' }}
           </button>
           <p *ngIf="notice && !errorMessage()" class="login-notice" role="status">{{ langService.tr(notice) }}</p>
-          <app-error-alert
+          <app-error-alert [showReload]="false"
             *ngIf="errorMessage()"
-            title="Erreur"
+            [title]="langService.t().error"
             [message]="errorMessage()">
           </app-error-alert>
           <div class="form-header">
@@ -58,10 +58,7 @@
             </small>
 
             <!-- ✅ Lien Mot de passe oublié -->
-            <a routerLink="/forgot-password" class="forgot-link"
-              style="display:block; text-align:right; margin-top:6px; font-size:0.85rem; color:#171717; font-weight:600; text-decoration:underline; cursor:pointer;">
-              {{ langService.lang() === 'ar' ? 'نسيت كلمة المرور؟' : 'Mot de passe oublie ?' }}
-            </a>
+            <a routerLink="/forgot-password" class="forgot-link">{{ langService.tr('Mot de passe oublié ?') }}</a>
           </div>
           <button
             pButton
@@ -70,6 +67,7 @@
             [label]="isLoading() ? '...' : langService.t().loginButton"
             [disabled]="isLoading()">
           </button>
+          <app-google-sign-in (failed)="showError($event)" />
           <div class="auth-footer">
             <span>{{ langService.t().noAccount }}</span>
             <a routerLink="/register">{{ langService.t().createAccount }}</a>

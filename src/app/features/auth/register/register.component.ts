@@ -21,6 +21,8 @@ import { AuthService, authError } from '../../../core/services/auth.service';
 import { EstablishmentActivity } from '../../../core/models/auth.models';
 import { PASSWORD_RULE, validPassword } from '../password-rule';
 import { PRIVACY_URL } from '../../../shared/legal';
+import { AccountSecurityService } from '../../../core/services/account-security.service';
+import { GoogleSignInComponent } from '../shared/google-sign-in.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 
 type RegisterRole = 'CLIENT' | 'BARBER';
@@ -47,7 +49,7 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
     CommonModule, FormsModule, ReactiveFormsModule, RouterLink,
     InputTextModule, PasswordModule, ButtonModule, CardModule,
     SelectButtonModule, InputNumberModule, TextareaModule,
-    ErrorAlertComponent
+    ErrorAlertComponent, GoogleSignInComponent
   ],
   templateUrl: './register.component.html',
   styleUrl: './register.component.css'
@@ -57,6 +59,7 @@ export class RegisterComponent implements OnInit {
   private authService = inject(AuthService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private security = inject(AccountSecurityService);
   langService = inject(LanguageService);
 
   selectedRole = signal<RegisterRole>('CLIENT');
@@ -144,6 +147,7 @@ export class RegisterComponent implements OnInit {
   ]);
 
   ngOnInit() {
+    this.security.load();
     const role = this.route.snapshot.queryParamMap.get('role');
     if (role === 'barber' || role === 'centre') {
       this.isEstablishment.set(role === 'centre');
@@ -290,7 +294,7 @@ export class RegisterComponent implements OnInit {
       request.subscribe({
         next: () => {
           this.isLoading.set(false);
-          void this.router.navigateByUrl('/espace-pro', { replaceUrl: true });
+          void this.router.navigateByUrl(this.afterSignup('/espace-pro'), { replaceUrl: true });
         },
         error: (error) => this.fail(error)
       });
@@ -305,11 +309,18 @@ export class RegisterComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.isLoading.set(false);
-        this.router.navigate(['/']);
+        void this.router.navigateByUrl(this.afterSignup('/'), { replaceUrl: true });
       },
       error: (error) => this.fail(error)
     });
   }
+
+  /** L'email se confirme juste après l'inscription, sans bloquer l'accès au compte. */
+  private afterSignup(home: string): string {
+    return this.security.config().emailEnabled ? '/confirm-email?next=' + encodeURIComponent(home) : home;
+  }
+
+  showError(message: string) { this.errorMessage.set(message && this.langService.tr(message)); }
 
   private fail(error: unknown) {
     this.isLoading.set(false);

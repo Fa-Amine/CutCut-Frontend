@@ -7,7 +7,7 @@ import { SessionExpiry } from '../services/session-expiry.service';
 
 const OWN_API = environment.apiBaseUrl.replace(/\/+$/, '') + '/';
 /** Un 401 y signifie « identifiants incorrects », pas « session expirée ». */
-const SIGN_IN = /\/auth\/(login|register|password-reset|logout)/;
+const SIGN_IN = /\/auth\/(login|register|google|password-reset|logout)/;
 
 /** Envoie la session à l'API CutCut, et à elle seule : jamais à un service tiers. */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
