@@ -262,6 +262,41 @@
   justify-content: flex-end;
 }
 
+/* Résultat de l'enregistrement près du bouton ; les régions vides ne prennent pas de place. */
+.save-feedback-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-top: 0.75rem;
+}
+
+.save-feedback {
+  margin: 0.5rem 0 0;
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  max-width: 36rem;
+}
+
+.save-feedback:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.save-feedback--error:not(:empty) {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+}
+
+.save-feedback--success:not(:empty) {
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  color: #166534;
+}
+
 :host ::ng-deep .save-schedule-btn.p-button {
   background: #1A1A1A !important;
   color: #FAFAF7 !important;

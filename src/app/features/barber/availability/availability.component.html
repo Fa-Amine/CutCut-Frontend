@@ -87,9 +87,17 @@
         <button pButton type="button" class="save-schedule-btn"
           [label]="isSaving() ? '...' : langService.t().saveAvailability"
           [disabled]="isSaving()"
+          [attr.aria-busy]="isSaving()"
+          aria-describedby="availability-save-feedback"
           (click)="saveFullSchedule()">
         </button>
       </div>
+    </div>
+
+    <!-- Résultat de l'enregistrement, juste sous le bouton (régions présentes en permanence pour être annoncées) -->
+    <div id="availability-save-feedback" class="save-feedback-zone" *ngIf="!isLoading()">
+      <p class="save-feedback save-feedback--error" role="alert">{{ saveError() }}</p>
+      <p class="save-feedback save-feedback--success" role="status">{{ saveSuccess() }}</p>
     </div>
   </div>
 </section>

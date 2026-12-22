@@ -7,8 +7,21 @@ import { MessageModule } from 'primeng/message';
 import { LanguageService } from '../../../core/services/language.service';
 import { AvailabilityService, DaySchedulePayload } from '../../../core/services/availability.service';
 import { SessionService } from '../../../core/services/session.service';
+import { BOOKING_ACCESS_DENIED, BookingAuthFailure, BookingSessionSnapshot } from '../../../core/services/booking-auth-failure';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
+
+/*
+ * Refus du serveur sur l'enregistrement des disponibilités (POST /availability/barber/{id}/schedule).
+ * 401 -> reconnexion avec retour vers cet écran ; 403 -> message connu ou « Accès refusé. » ;
+ * 409/400 -> message du serveur. Aucune nouvelle tentative automatique.
+ */
+export const AVAILABILITY_PATH = '/barber/availability';
+export const AVAILABILITY_SESSION_EXPIRED = 'Session absente ou expirée : reconnectez-vous pour gérer vos disponibilités.';
+export const AVAILABILITY_KNOWN_FORBIDDEN: ReadonlySet<string> = new Set([
+  'Vous ne pouvez gérer que vos propres disponibilités.',
+  'Utilisez le tableau de bord Équipe pour cette action.',
+]);
 
 interface DayConfig {
   id: number;
@@ -35,12 +48,16 @@ interface DayConfig {
 export class AvailabilityComponent implements OnInit {
   private availabilityService = inject(AvailabilityService);
   private sessionService = inject(SessionService);
+  private bookingAuth = inject(BookingAuthFailure);
   langService = inject(LanguageService);
 
   isLoading = signal(true);
   isSaving = signal(false);
   errorMessage = signal('');
   successMessage = signal('');
+  /** Résultat du dernier enregistrement, affiché près du bouton. */
+  saveError = signal('');
+  saveSuccess = signal('');
 
   // ✅ Liste des heures 00:00 -> 23:30 par tranches de 30 min (format 24h)
   hoursList: string[] = Array.from({ length: 48 }, (_, i) => {
@@ -59,13 +76,13 @@ export class AvailabilityComponent implements OnInit {
     { id: 7, nameFr: 'Dimanche', nameAr: 'الأحد',     active: false, startTime: '09:00', endTime: '18:00', breakStart: '12:00', breakEnd: '13:00' },
   ]);
 
-  private getStorageKey(): string {
-    return `schedule_${this.sessionService.userId()}`;
+  private getStorageKey(userId: number | null = this.sessionService.userId()): string {
+    return `schedule_${userId}`;
   }
 
-  private saveToStorage(schedule: DayConfig[]) {
+  private saveToStorage(schedule: DayConfig[], userId: number | null = this.sessionService.userId()) {
     try {
-      localStorage.setItem(this.getStorageKey(), JSON.stringify(schedule));
+      localStorage.setItem(this.getStorageKey(userId), JSON.stringify(schedule));
     } catch {}
   }
 
@@ -205,6 +222,7 @@ export class AvailabilityComponent implements OnInit {
   }
 
   saveFullSchedule() {
+    if (this.isSaving()) return;
     const barberId = this.sessionService.userId();
     if (!barberId) {
       this.errorMessage.set('Session expirée. Veuillez vous reconnecter.');
@@ -223,11 +241,10 @@ export class AvailabilityComponent implements OnInit {
       return;
     }
 
-    this.weeklySchedule.set(currentSchedule);
-    this.saveToStorage(currentSchedule);
-
     this.isSaving.set(true);
     this.errorMessage.set('');
+    this.saveError.set('');
+    this.saveSuccess.set('');
 
     const payload: DaySchedulePayload[] = currentSchedule.map(day => ({
       dayOfWeek: day.id,
@@ -238,23 +255,50 @@ export class AvailabilityComponent implements OnInit {
       active: day.active
     }));
 
+    // Session utilisée par la requête : une réponse tardive d'un autre compte est ignorée.
+    const used = this.bookingAuth.capture();
     this.availabilityService.updateSchedule(barberId, payload).subscribe({
       next: () => {
         this.isSaving.set(false);
-        this.successMessage.set('✅ Disponibilité mise à jour avec succès !');
-        this.scrollToTop(); // ✅ Remonte voir le message de succès
-        setTimeout(() => this.successMessage.set(''), 3000);
-      },
-      error: () => {
-        this.isSaving.set(false);
-        this.errorMessage.set(
+        if (!this.isCurrent(used)) return;
+        // Copie locale seulement après la confirmation du serveur, pour le compte de la requête.
+        this.saveToStorage(currentSchedule, barberId);
+        this.saveSuccess.set(
           this.langService.isArabic()
-            ? 'تعذر حفظ التوفر. حاول مرة أخرى.'
-            : 'Impossible de sauvegarder. Veuillez reessayer.'
+            ? 'تم تحديث التوفر بنجاح.'
+            : 'Disponibilités enregistrées.'
         );
-        this.scrollToTop(); // ✅ Remonte voir l'erreur
-        setTimeout(() => this.errorMessage.set(''), 4000);
+      },
+      error: (error) => {
+        this.isSaving.set(false);
+        if (!this.isCurrent(used)) return;
+        const message = this.describeSaveError(error, used);
+        if (message) this.saveError.set(message);
       }
     });
+  }
+
+  private isCurrent(used: BookingSessionSnapshot): boolean {
+    const now = this.bookingAuth.capture();
+    return now.userId === used.userId && now.token === used.token;
+  }
+
+  /** Message à afficher près du bouton, ou '' si la réponse ne concerne plus la session actuelle. */
+  private describeSaveError(error: any, used: BookingSessionSnapshot): string {
+    const status = error?.status;
+    const reason = typeof error?.error?.message === 'string' ? error.error.message.trim() : '';
+    if (status === 401) {
+      const auth = this.bookingAuth.handle(error, used, AVAILABILITY_PATH);
+      return auth.kind === 'expired' ? AVAILABILITY_SESSION_EXPIRED : '';
+    }
+    if (status === 403) {
+      return AVAILABILITY_KNOWN_FORBIDDEN.has(reason) ? reason : BOOKING_ACCESS_DENIED;
+    }
+    if ((status === 409 || status === 400) && reason) {
+      return reason;
+    }
+    return this.langService.isArabic()
+      ? 'تعذر حفظ التوفر. حاول مرة أخرى.'
+      : 'Impossible de sauvegarder. Veuillez reessayer.';
   }
 }
