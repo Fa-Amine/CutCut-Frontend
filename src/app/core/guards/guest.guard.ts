@@ -15,7 +15,7 @@ export const guestGuard: CanActivateFn = () => {
   }
 
   if (sessionService.isBarber()) {
-    return router.createUrlTree(['/barber/dashboard']);
+    return router.createUrlTree(['/espace-pro']);
   }
 
   return router.createUrlTree(['/']);

@@ -18,9 +18,12 @@ import { BarberServiceService } from '../../../core/services/barber-service.serv
 import { SessionService } from '../../../core/services/session.service';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
+import { MediaPipe } from '../../../shared/media.pipe';
+import { TeamService } from '../../../core/services/team.service';
 import { SafeUrlPipe } from '../../../core/pipes/safe-url.pipe';
 import { BarberPhotoService, BarberPhoto } from '../../../core/services/barber-photo.service';
 import { ReviewService, Review } from '../../../core/services/review.service';
+import { bookingFailure } from '../../../core/services/booking-failure';
 import { BarberServiceItem } from '../../../core/models/booking.models';
 
 interface DayGroup {
@@ -35,7 +38,7 @@ interface DayGroup {
   imports: [
     CommonModule, RouterLink, ButtonModule, CardModule,
     AvatarModule, TagModule, MessageModule, ToastModule,
-    LoadingSpinnerComponent, ErrorAlertComponent, SafeUrlPipe
+    LoadingSpinnerComponent, ErrorAlertComponent, SafeUrlPipe, MediaPipe
   ],
   providers: [MessageService],
   templateUrl: './barber-details.component.html',
@@ -56,11 +59,14 @@ export class BarberDetailsComponent {
   sessionService = inject(SessionService);
   private barberPhotoService = inject(BarberPhotoService);
   private reviewService = inject(ReviewService);
+  private team = inject(TeamService);
   langService = inject(LanguageService);
 
   isLoading = signal(true);
   isBooking = signal(false);
   errorMessage = signal('');
+  /** Affichée à côté du bouton : la fiche et la sélection restent visibles. */
+  bookingError = signal('');
   successMessage = signal(false);
 
   barber = signal<BarberDetails | null>(null);
@@ -122,7 +128,14 @@ export class BarberDetailsComponent {
       this.isLoading.set(false);
       return;
     }
-    this.loadPageData(id);
+    // Anciens liens et QR codes d'un centre : la réservation se fait sur la fiche du centre.
+    this.team.publicTeam(id).subscribe({
+      next: team => {
+        if (team) void this.router.navigate(['/centres', id], { replaceUrl: true });
+        else this.loadPageData(id);
+      },
+      error: () => this.loadPageData(id),
+    });
   }
 
   private scrollToSection(el: ElementRef) {
@@ -203,7 +216,7 @@ export class BarberDetailsComponent {
   }
 
   private reloadSlots(barberId: number, onDone?: () => void) {
-    this.availabilityService.getAllSlotsByBarber(barberId).subscribe({
+    this.availabilityService.getAvailableSlotsByBarber(barberId).subscribe({
       next: (slotsResponse) => {
         this.slots.set(slotsResponse);
         const stillValidSelectedDay = this.selectedDay()
@@ -237,7 +250,7 @@ export class BarberDetailsComponent {
   chooseSlot(slot: AvailabilitySlot) {
     if (slot.booked) return;
     this.selectedSlot.set(slot);
-    this.errorMessage.set('');
+    this.bookingError.set('');
     this.scrollToSection(this.sectionSummary);
   }
 
@@ -258,8 +271,17 @@ export class BarberDetailsComponent {
       return;
     }
 
+    if (!this.sessionService.isClient()) {
+      this.bookingError.set(this.langService.tr('Seul un compte client peut réserver.'));
+      return;
+    }
+    if (this.services().length > 0 && this.selectedServiceIds().length === 0) {
+      this.bookingError.set(this.langService.tr('Choisissez au moins un service pour cette réservation.'));
+      return;
+    }
+
     this.isBooking.set(true);
-    this.errorMessage.set('');
+    this.bookingError.set('');
 
     this.bookingService.createBooking({
       clientId,
@@ -267,7 +289,7 @@ export class BarberDetailsComponent {
       slotId: slot.id,
       serviceIds: this.selectedServiceIds().length > 0 ? this.selectedServiceIds() : undefined
     }).subscribe({
-      next: () => {
+      next: (booking) => {
         this.isBooking.set(false);
         this.successMessage.set(true);
         this.reloadSlots(barber.id);
@@ -275,24 +297,22 @@ export class BarberDetailsComponent {
         this.selectedServiceIds.set([]);
         this.messageService.add({
           severity: 'success',
-          summary: 'Reservation confirmee !',
-          detail: `Votre rendez-vous a ete enregistre. Total : ${this.totalPrice()} DH`,
+          summary: this.langService.isArabic() ? 'تم إرسال الطلب' : 'Demande envoyée',
+          detail: this.langService.isArabic()
+            ? `على المهني تأكيد الموعد. المجموع: ${booking.servicePrice} درهم`
+            : `Le professionnel doit encore l’accepter. Total : ${booking.servicePrice} DH`,
           life: 4000
         });
         setTimeout(() => this.successMessage.set(false), 2500);
       },
       error: (error) => {
         this.isBooking.set(false);
-        const rawMessage = error?.error?.message || error?.error?.error || error?.message || '';
-        const normalized = String(rawMessage).toLowerCase();
-        if (normalized.includes('slot') || normalized.includes('booked') ||
-            normalized.includes('invalid') || normalized.includes('missing')) {
-          this.errorMessage.set('Ce creneau n\'est plus disponible. Veuillez en choisir un autre.');
+        const failure = bookingFailure(error);
+        this.bookingError.set(this.langService.copy()[failure]);
+        if (failure === 'slotTaken' || failure === 'slotPast') {
           this.selectedSlot.set(null);
           this.reloadSlots(barber.id);
-          return;
         }
-        this.errorMessage.set(error?.error?.message || 'Impossible de creer la reservation.');
       }
     });
   }

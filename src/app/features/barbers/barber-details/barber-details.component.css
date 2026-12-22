@@ -390,3 +390,5 @@
 .summary-service-row strong {
   color: #171717;
 }
+
+.booking-error { margin: 0 0 0.75rem; padding: 0.8rem 1rem; border-radius: 12px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 0.9rem; }

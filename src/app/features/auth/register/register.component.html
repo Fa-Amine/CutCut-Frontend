@@ -62,12 +62,33 @@
 
           <div class="form-group">
             <label for="phone">{{ langService.t().phoneNumber }}</label>
-            <input id="phone" type="text" pInputText formControlName="phone"
+            <input id="phone" type="tel" autocomplete="tel" pInputText formControlName="phone"
               [placeholder]="langService.t().phoneNumberPlaceholder" class="w-full" />
           </div>
 
           <!-- CHAMPS BARBIER -->
           <ng-container *ngIf="selectedRole() === 'BARBER'">
+
+            <div class="form-group">
+              <label id="business-mode">{{ langService.isArabic() ? 'كيف تعمل؟' : 'Comment travailles-tu ?' }}</label>
+              <div class="business-mode" role="group" aria-labelledby="business-mode">
+                <button type="button" [class.active]="!isEstablishment()" [attr.aria-pressed]="!isEstablishment()" (click)="isEstablishment.set(false)">
+                  <strong>{{ langService.isArabic() ? 'مستقل' : 'Indépendant' }}</strong>
+                  <span>{{ langService.isArabic() ? 'أدير مواعيدي بنفسي' : 'Je gère mes propres rendez-vous' }}</span>
+                </button>
+                <button type="button" [class.active]="isEstablishment()" [attr.aria-pressed]="isEstablishment()" (click)="isEstablishment.set(true)">
+                  <strong>{{ langService.isArabic() ? 'مركز' : 'Centre' }}</strong>
+                  <span>{{ langService.isArabic() ? 'أدير فريقاً من المهنيين' : 'Je dirige une équipe' }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group" *ngIf="isEstablishment()">
+              <label for="activity">{{ langService.tr('Activité') }}</label>
+              <select id="activity" formControlName="activity" class="activity-select">
+                <option *ngFor="let item of activities" [value]="item.value">{{ langService.tr(item.label) }}</option>
+              </select>
+            </div>
 
             <!-- ✅ CATEGORIE avec 3 options : Homme / Femme / Les deux -->
             <div class="form-group">
@@ -198,9 +219,7 @@
               </div>
 
               <button type="button" (click)="showAddCustomService.set(!showAddCustomService())"
-                style="margin-top:1rem; width:100%; background:transparent; border:2px dashed #d4d4d4; padding:0.85rem; border-radius:12px; cursor:pointer; font-weight:700; font-size:0.9rem; font-family:inherit; color:#737373; transition:all 0.2s;"
-                onmouseover="this.style.borderColor='#171717'; this.style.color='#171717';"
-                onmouseout="this.style.borderColor='#d4d4d4'; this.style.color='#737373';">
+                style="margin-top:1rem; width:100%; background:transparent; border:2px dashed #d4d4d4; padding:0.85rem; border-radius:12px; cursor:pointer; font-weight:700; font-size:0.9rem; font-family:inherit; color:#737373; transition:all 0.2s;">
                 {{ langService.t().addCustomService }}
               </button>
             </div>
@@ -210,7 +229,7 @@
           <!-- MOT DE PASSE -->
           <div class="form-group">
             <label for="password">{{ langService.t().password }}</label>
-            <p-password inputId="password" formControlName="password"
+            <p-password inputId="password" autocomplete="new-password" formControlName="password"
               [feedback]="false" [toggleMask]="true"
               [placeholder]="langService.t().passwordPlaceholder"
               styleClass="w-full" inputStyleClass="w-full">
@@ -218,11 +237,14 @@
             <small class="error-text" *ngIf="passwordControl?.touched && passwordControl?.hasError('required')">
               {{ langService.t().passwordRequired }}
             </small>
+            <small [class.error-text]="passwordControl?.touched && passwordControl?.hasError('passwordRule')">
+              {{ langService.tr(passwordRule) }}
+            </small>
           </div>
 
           <div class="form-group">
             <label for="confirmPassword">{{ langService.t().confirmPassword }}</label>
-            <p-password inputId="confirmPassword" formControlName="confirmPassword"
+            <p-password inputId="confirmPassword" autocomplete="new-password" formControlName="confirmPassword"
               [feedback]="false" [toggleMask]="true"
               [placeholder]="langService.t().confirmPasswordPlaceholder"
               styleClass="w-full" inputStyleClass="w-full">
@@ -234,6 +256,8 @@
               {{ langService.t().passwordMismatch }}
             </small>
           </div>
+
+          <p class="legal-note">{{ langService.isArabic() ? 'بإنشاء حسابك فإنك تطلع على' : 'En créant ton compte, tu prends connaissance de la' }} <a [href]="privacyUrl" target="_blank" rel="noopener">{{ langService.tr('Politique de confidentialité') }}</a>.</p>
 
           <button pButton type="submit" class="submit-btn"
             [label]="isLoading() ? '...' : selectedRole() === 'CLIENT' ? langService.t().createClientAccount : langService.t().createBarberAccount"

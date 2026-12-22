@@ -43,7 +43,7 @@
       <button class="fav-btn-home" (click)="favoriteService.toggleFavorite(barber.id)">❤️</button>
       <div class="barber-top">
         <ng-container *ngIf="barber.photoUrl; else favAvatar">
-          <p-avatar [image]="barber.photoUrl" shape="circle" size="xlarge"></p-avatar>
+          <p-avatar [image]="barber.photoUrl | media" shape="circle" size="xlarge"></p-avatar>
         </ng-container>
         <ng-template #favAvatar>
           <p-avatar [label]="getInitials(barber.name)" shape="circle" size="xlarge"></p-avatar>
@@ -61,7 +61,7 @@
         <p-tag [value]="(barber.price ?? 0) + ' DH'" severity="info"></p-tag>
       </div>
       <button pButton type="button" [label]="langService.t().bookThisBarber"
-        icon="pi pi-arrow-right" class="navy-btn" [routerLink]="['/barbers', barber.id]">
+        icon="pi pi-arrow-right" class="navy-btn" [routerLink]="publicPath(barber)">
       </button>
     </div>
   </div>
@@ -81,7 +81,7 @@
     <div class="modern-barber-card" *ngFor="let barber of femaleBarbers()">
       <div class="barber-top">
         <ng-container *ngIf="barber.photoUrl; else femaleAvatar">
-          <p-avatar [image]="barber.photoUrl" shape="circle" size="xlarge"></p-avatar>
+          <p-avatar [image]="barber.photoUrl | media" shape="circle" size="xlarge"></p-avatar>
         </ng-container>
         <ng-template #femaleAvatar>
           <p-avatar [label]="getInitials(barber.name)" shape="circle" size="xlarge"></p-avatar>
@@ -99,7 +99,7 @@
         <p-tag [value]="(barber.price ?? 0) + ' DH'" severity="info"></p-tag>
       </div>
       <button pButton type="button" [label]="langService.t().bookThisBarber"
-        icon="pi pi-arrow-right" class="navy-btn" [routerLink]="['/barbers', barber.id]">
+        icon="pi pi-arrow-right" class="navy-btn" [routerLink]="publicPath(barber)">
       </button>
     </div>
   </div>
@@ -121,7 +121,7 @@
       </div>
       <div class="barber-top">
         <ng-container *ngIf="barber.photoUrl; else topAvatar">
-          <p-avatar [image]="barber.photoUrl" shape="circle" size="xlarge"></p-avatar>
+          <p-avatar [image]="barber.photoUrl | media" shape="circle" size="xlarge"></p-avatar>
         </ng-container>
         <ng-template #topAvatar>
           <p-avatar [label]="getInitials(barber.name)" shape="circle" size="xlarge"></p-avatar>
@@ -139,7 +139,7 @@
         <p-tag [value]="(barber.price ?? 0) + ' DH'" severity="info"></p-tag>
       </div>
       <button pButton type="button" [label]="langService.t().bookThisBarber"
-        icon="pi pi-arrow-right" class="navy-btn" [routerLink]="['/barbers', barber.id]">
+        icon="pi pi-arrow-right" class="navy-btn" [routerLink]="publicPath(barber)">
       </button>
     </div>
   </div>
@@ -178,7 +178,7 @@
     <div class="modern-barber-card" *ngFor="let barber of featuredBarbers()">
       <div class="barber-top">
         <ng-container *ngIf="barber.photoUrl; else barberAvatar">
-          <p-avatar [image]="barber.photoUrl" shape="circle" size="xlarge"></p-avatar>
+          <p-avatar [image]="barber.photoUrl | media" shape="circle" size="xlarge"></p-avatar>
         </ng-container>
         <ng-template #barberAvatar>
           <p-avatar [label]="getInitials(barber.name)" shape="circle" size="xlarge"></p-avatar>
@@ -196,7 +196,7 @@
         <p-tag [value]="barber.bio || ((barber.price ?? 0) + ' DH')" severity="contrast"></p-tag>
       </div>
       <button pButton type="button" [label]="langService.t().bookThisBarber"
-        icon="pi pi-arrow-right" class="navy-btn" [routerLink]="['/barbers', barber.id]">
+        icon="pi pi-arrow-right" class="navy-btn" [routerLink]="publicPath(barber)">
       </button>
     </div>
   </div>

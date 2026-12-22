@@ -13,10 +13,13 @@ import { SessionService } from '../../../core/services/session.service';
 import { AvailabilitySlot } from '../../../core/models/availability.models';
 import { BarberListItem } from '../../../core/models/barber.models';
 
+import { MediaPipe } from '../../../shared/media.pipe';
+import { publicPath } from '../../../shared/directory';
+
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [CommonModule, RouterLink, ButtonModule, CardModule, AvatarModule, TagModule],
+  imports: [MediaPipe, CommonModule, RouterLink, ButtonModule, CardModule, AvatarModule, TagModule],
   templateUrl: './home.component.html',
   styleUrl: './home.component.css'
 })
@@ -27,6 +30,7 @@ export class HomeComponent {
   favoriteService = inject(FavoriteService);
   sessionService = inject(SessionService);
 
+  readonly publicPath = publicPath;
   isLoading = signal(true);
   allBarbers = signal<BarberListItem[]>([]);
   previewSlots = signal<AvailabilitySlot[]>([]);

@@ -15,8 +15,8 @@
       <p>
         {{
           tr(
-            'Choisis tes prestations, ton budget et ton horaire. Lance une demande auprès des professionnels de ta zone.',
-            'حدد الخدمات والميزانية والموعد، ثم أرسل طلبك إلى مهنيي منطقتك.'
+            'Décris ta prestation, ton budget et ton horaire. Les professionnels proches te font une offre et tu choisis.',
+            'صف الخدمة والميزانية والموعد. يقدم لك المهنيون القريبون عروضهم وأنت تختار.'
           )
         }}
       </p>
@@ -27,10 +27,16 @@
     </a>
   </header>
 
+  <p class="error" role="alert" *ngIf="orderError">{{ orderError }}</p>
+
+  <section class="order-panel" *ngIf="order" [attr.aria-label]="lang.tr('Suivi de ta demande et propositions')">
+    <app-home-offers [order]="order" (updated)="order = $event" (dismissed)="order = null"></app-home-offers>
+  </section>
+
+  <app-home-request *ngIf="requesting" (closed)="requesting = false" (created)="onCreated($event)"></app-home-request>
+
   <div class="workspace">
     <aside class="search-panel">
-      <form (ngSubmit)="sendRequest()" #requestForm="ngForm">
-      <fieldset [disabled]="requestLocked">
       <div class="panel-title">
         <h2>{{ tr('Il vient chez moi', 'يأتي إلى منزلي') }}</h2>
         <span class="badge">{{ radiusKm }} km</span>
@@ -61,8 +67,8 @@
       <p class="notice" *ngIf="positionSource === 'preview'">
         {{
           tr(
-            'Aperçu sur Salé : confirme ta position avant d’envoyer une demande.',
-            'معاينة لمدينة سلا: أكد موقعك قبل إرسال الطلب.'
+            'Aperçu sur Salé : indique ta position pour voir les professionnels autour de toi.',
+            'معاينة لمدينة سلا: حدد موقعك لعرض المهنيين القريبين منك.'
           )
         }}
       </p>
@@ -100,7 +106,7 @@
           min="1"
           max="30"
           step="1"
-          [ngModel]="radiusKm" name="radius"
+          [ngModel]="radiusKm"
           (ngModelChange)="setRadius($event)"
           (change)="fitZone()"
           [attr.aria-valuetext]="radiusKm + ' km'"
@@ -109,7 +115,7 @@
         <button
           type="button"
           (click)="setRadius(radiusKm + 1, true)"
-          [disabled]="radiusKm >= 30 || requestLocked"
+          [disabled]="radiusKm >= 30"
           [attr.aria-label]="tr('Élargir le rayon', 'توسيع النطاق')"
         >
           +
@@ -148,51 +154,19 @@
         }}
       </p>
 
-      <label>{{ tr('Prestations souhaitées', 'الخدمات المطلوبة') }}</label>
-      <div class="service-choices" role="group" [attr.aria-label]="tr('Prestations', 'الخدمات')">
-        <button type="button" *ngFor="let option of serviceOptions"
-          [class.chosen]="services.includes(option)" [attr.aria-pressed]="services.includes(option)"
-          (click)="toggleService(option)">{{ serviceLabel(option) }}</button>
-      </div>
-      <label for="other-service">{{ tr('Autres prestations ou précisions', 'خدمات أخرى أو تفاصيل') }}</label>
-      <input id="other-service" name="otherService" [(ngModel)]="otherService" maxlength="300"
-        [placeholder]="tr('Ex. : coupe et barbe pour deux personnes', 'مثال: قص الشعر واللحية لشخصين')" />
-      <p class="help">{{ tr('Tu peux choisir plusieurs prestations.', 'يمكنك اختيار عدة خدمات.') }}</p>
-
-      <label for="home-price">{{ tr('Prix total proposé (DH)', 'السعر الإجمالي المقترح (درهم)') }}</label>
-      <input id="home-price" name="price" type="number" inputmode="decimal" required
-        min="0.01" max="100000" step="0.01" [(ngModel)]="price" />
-      <p class="help">{{ tr('Budget pour l’ensemble des prestations. Le professionnel confirmera le prix, déplacement compris.', 'ميزانية جميع الخدمات. يؤكد المهني السعر مع التنقل.') }}</p>
-
-      <label for="home-timing">{{ tr('Quand ?', 'متى؟') }}</label>
-      <select id="home-timing" name="timing" [(ngModel)]="timing">
-        <option value="now">{{ tr('Dès que possible', 'في أقرب وقت') }}</option>
-        <option value="scheduled">{{ tr('Choisir une date et une heure', 'اختيار تاريخ وموعد') }}</option>
-      </select>
-      <ng-container *ngIf="timing === 'scheduled'">
-        <label for="home-date">{{ tr('Date et heure souhaitées', 'التاريخ والوقت المطلوبان') }}</label>
-        <input id="home-date" name="requestedAt" type="datetime-local" required [(ngModel)]="requestedAt" />
-        <p class="help">{{ tr('Saisis l’heure locale de ton appareil. Le message indiquera l’heure correspondante au Maroc.', 'أدخل توقيت جهازك المحلي. ستظهر الرسالة التوقيت الموافق في المغرب.') }}</p>
-      </ng-container>
-      </fieldset>
-
-      <p class="help">{{ tr('La demande sera envoyée dans Messages aux professionnels à domicile présents dans le rayon. Les prestations, le prix et la disponibilité restent à confirmer. Seul un point approximatif est transmis ; partage ton adresse exacte après accord.', 'يرسل الطلب عبر الرسائل إلى مهنيي الخدمة المنزلية في النطاق. تؤكد الخدمات والسعر والتوفر في المحادثة. يرسل موقع تقريبي فقط؛ شارك العنوان الدقيق بعد الاتفاق.') }}</p>
-      <p class="error" *ngIf="sendError" role="alert">{{ sendError }}</p>
-      <button *ngIf="session.isClient() && !requestLocked" type="submit" class="primary full"
-        [disabled]="requestForm.invalid || (!services.length && !otherService.trim()) || positionSource === 'preview' || !zoneAvailable || loading || landLoading || !!dataError || !!landError || !results.length">
-        {{ tr('Lancer la recherche', 'بدء البحث') }} · {{ results.length }}
+      <button *ngIf="session.isClient() && !order" type="button" class="primary full" (click)="startRequest()">
+        {{ lang.tr('Demander un professionnel de beauté') }}
       </button>
-      <a *ngIf="session.isGuest()" routerLink="/login" class="primary full login-link">
+      <p *ngIf="session.isClient() && order" class="notice">
+        {{ tr('Ta demande est en cours : suis les offres en haut de la page.', 'طلبك جارٍ: تابع العروض أعلى الصفحة.') }}
+      </p>
+      <a *ngIf="session.isGuest()" routerLink="/login" [queryParams]="{ redirect: '/home-service' }" class="primary full login-link">
         {{ tr('Se connecter pour lancer la recherche', 'سجل الدخول لبدء البحث') }}
       </a>
       <p *ngIf="!session.isClient() && !session.isGuest()" class="notice">
         {{ tr('La demande est réservée aux comptes clients.', 'الطلب متاح لحسابات الزبائن.') }}
       </p>
-      <button *ngIf="requestLocked" type="button" class="secondary full" (click)="newRequest()" [disabled]="!canStartAgain">
-        {{ tr('Préparer une nouvelle demande', 'إعداد طلب جديد') }}
-      </button>
-      <p *ngIf="requestLocked" class="help">{{ tr('Délai de réponse : 6 minutes maximum. Les discussions restent accessibles après expiration.', 'مهلة الرد 6 دقائق كحد أقصى. تبقى المحادثات متاحة بعد انتهاء الصلاحية.') }}</p>
-      </form>
+      <p class="help">{{ lang.tr('Le repère permet aux professionnels proches de recevoir ta demande. Ton adresse exacte n’est visible que par celui que tu choisis.') }}</p>
     </aside>
 
     <div class="map-column">
@@ -213,43 +187,6 @@
           {{ tr('Réessayer', 'حاول مجدداً') }}
         </button>
       </div>
-
-      <section *ngIf="requestLocked" class="request-status" [class.is-expired]="expired" aria-labelledby="tracking-title">
-        <div class="tracking-topline">
-          <span class="tracking-eyebrow">{{ tr('TA DEMANDE À DOMICILE', 'طلبك للخدمة المنزلية') }}</span>
-          <span class="tracking-pill" [class.closed]="expired"><span aria-hidden="true">●</span> {{ expired ? tr('Recherche terminée', 'انتهى البحث') : tr('Recherche en cours', 'البحث جارٍ') }}</span>
-        </div>
-        <div class="tracking-hero">
-          <div class="tracking-copy">
-            <h2 id="tracking-title">{{ sending ? tr('On transmet ta demande.', 'نرسل طلبك.') : replyCount ? tr('Tu as reçu une réponse.', 'لقد تلقيت رداً.') : expired ? tr('Le délai est écoulé.', 'انتهت المهلة.') : tr('En attente d’une réponse.', 'في انتظار رد.') }}</h2>
-            <p>{{ expired ? tr('Les demandes sans réponse ont expiré. Tu peux ajuster ta recherche et réessayer.', 'انتهت صلاحية الطلبات دون رد. يمكنك تعديل البحث والمحاولة مجدداً.') : tr('Les professionnels de ta zone ont 6 minutes pour répondre. Une réponse ne confirme pas encore le rendez-vous.', 'لدى المهنيين في منطقتك 6 دقائق للرد. الرد لا يؤكد الموعد بعد.') }}</p>
-          </div>
-          <div class="tracking-clock" [class.urgent]="secondsLeft <= 60 && !expired" role="timer" aria-live="off" [attr.aria-label]="tr('Temps restant', 'الوقت المتبقي')">
-            <strong dir="ltr">{{ countdown }}</strong><span>{{ tr('temps restant', 'الوقت المتبقي') }}</span>
-          </div>
-        </div>
-        <div class="tracking-progress" role="progressbar" [attr.aria-valuenow]="secondsLeft" aria-valuemin="0" aria-valuemax="360" [attr.aria-label]="tr('Délai de réponse', 'مهلة الرد')"><span [style.width.%]="timeProgress"></span></div>
-        <div class="tracking-summary">
-          <span><strong>{{ sentCount }}</strong> {{ tr('contacté(s)', 'تم التواصل معهم') }}</span>
-          <span><strong>{{ replyCount }}</strong> {{ tr('réponse(s)', 'ردود') }}</span>
-          <span><strong>{{ waitingCount }}</strong> {{ expired ? tr('expirée(s)', 'منتهية الصلاحية') : tr('en attente', 'في الانتظار') }}</span>
-        </div>
-        <p class="tracking-announcement" role="status">{{ expired ? tr('Délai de 6 minutes terminé.', 'انتهت مهلة 6 دقائق.') : '' }} {{ replyCount ? tr('Une réponse est disponible dans tes discussions.', 'يوجد رد في محادثاتك.') : '' }}</p>
-        <ul class="delivery-list">
-          <li *ngFor="let item of deliveries">
-            <div class="tracking-avatar" aria-hidden="true">{{ item.name.charAt(0) }}</div>
-            <div class="delivery-person"><strong>{{ item.name }}</strong><span [class.has-reply]="item.replied">{{ deliveryLabel(item) }}</span></div>
-            <a *ngIf="item.state !== 'pending'" [routerLink]="['/chat', item.id]" [class.reply-link]="item.replied">{{ item.replied ? tr('Voir la réponse', 'عرض الرد') : tr('Discussion', 'المحادثة') }} <span aria-hidden="true">↗</span></a>
-          </li>
-        </ul>
-        <p *ngIf="failedCount" class="notice">{{ tr('Certains envois ne sont pas confirmés. Vérifie les discussions avant de réessayer.', 'بعض الإرسالات غير مؤكدة. راجع المحادثات قبل المحاولة مجدداً.') }}</p>
-        <p *ngIf="trackingError" class="notice" role="status">{{ tr('Les réponses ne sont pas à jour. Actualise ou consulte les discussions.', 'الردود غير محدثة. حدّث الصفحة أو راجع المحادثات.') }}</p>
-        <footer class="tracking-footer">
-          <span>{{ tr('Le prix et le rendez-vous se confirment en discussion.', 'يؤكد السعر والموعد في المحادثة.') }}</span>
-          <button type="button" class="tracking-refresh" (click)="refreshReplies()" [disabled]="checkingReplies || sending">{{ checkingReplies ? tr('Actualisation…', 'جارٍ التحديث…') : tr('Actualiser', 'تحديث') }}</button>
-          <button *ngIf="canStartAgain" type="button" class="primary" (click)="newRequest()">{{ tr('Nouvelle recherche', 'بحث جديد') }}</button>
-        </footer>
-      </section>
 
       <div class="results-heading">
         <h2>
@@ -286,7 +223,7 @@
         <p>
           {{
             tr(
-              'Élargis le rayon ou choisis un autre point. Aucune demande ne sera envoyée tant que la zone est vide.',
+              'Élargis le rayon ou choisis un autre point. Tu peux aussi envoyer ta demande : un professionnel en déplacement la recevra peut-être.',
               'وسّع نطاق البحث أو غيّر المرشحات لعرض المزيد من الحلاقين.'
             )
           }}
@@ -295,16 +232,13 @@
         <button
           type="button"
           class="secondary"
-          [disabled]="radiusKm >= 30 || requestLocked"
+          [disabled]="radiusKm >= 30"
           (click)="setRadius(radiusKm + 5, true)"
         >
           {{ tr('Élargir de 5 km', 'توسيع النطاق بـ5 كم') }}
         </button>
       </div>
 
-      <p class="help" *ngIf="results.length && !requestLocked">
-        {{ tr('Tu n’as pas besoin de choisir un nom : complète les critères et lance la recherche.', 'لا تحتاج لاختيار اسم: أكمل المعايير وابدأ البحث.') }}
-      </p>
     </div>
   </div>
 </section>

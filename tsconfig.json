@@ -14,6 +14,9 @@
     "experimentalDecorators": true,
     "moduleResolution": "bundler",
     "importHelpers": true,
+    "paths": {
+      "@stomp/stompjs": ["./node_modules/@stomp/stompjs/esm6/client"]
+    },
     "target": "ES2022",
     "module": "ES2022"
   },

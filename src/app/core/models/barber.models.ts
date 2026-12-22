@@ -11,8 +11,11 @@ export interface BarberListItem {
   latitude?: number;
   longitude?: number;
   category?: string;
-  // ✅ Service à domicile
   homeService?: boolean;
+  professionalType?: 'CENTRE' | 'INDEPENDENT';
+  teamSize?: number;
+  city?: string | null;
+  centreActivity?: string | null;
 }
 
 export interface BarberDetails {
@@ -30,19 +33,4 @@ export interface BarberDetails {
   category?: string;
   // ✅ Service à domicile
   homeService?: boolean;
-}
-
-export interface HomeServiceRequest {
-  id?: number;
-  status?: string;
-  diplomaUrl?: string;
-  cinUrl?: string;
-  selfieUrl?: string;
-  rejectionReason?: string;
-  barber?: {
-    id: number;
-    name: string;
-    shopName?: string;
-    photoUrl?: string;
-  };
 }

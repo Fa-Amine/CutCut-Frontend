@@ -358,3 +358,5 @@
   cursor: pointer;
 }
 .location-notice button:disabled { opacity: 0.6; cursor: wait; }
+
+.centre-badge { display: inline-block; margin: 2px 0 4px; padding: 2px 10px; border-radius: 999px; background: #171717; color: #fff; font-size: 0.72rem; font-weight: 700; }

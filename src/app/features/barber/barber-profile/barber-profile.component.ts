@@ -1,6 +1,7 @@
 import { Component, inject, signal, AfterViewChecked, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { FormBuilder, ReactiveFormsModule, FormsModule, Validators } from '@angular/forms';
 import { QRCodeComponent } from 'angularx-qrcode';
 import { AvatarModule } from 'primeng/avatar';
@@ -12,6 +13,12 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { TextareaModule } from 'primeng/textarea';
 import { MessageModule } from 'primeng/message';
 import { HttpClient } from '@angular/common/http';
+import * as L from 'leaflet';
+import { environment } from '../../../../environments/environment';
+import { ImageService, imageError } from '../../../core/services/image.service';
+import { MediaPipe } from '../../../shared/media.pipe';
+import { AccountLegalComponent } from '../../../shared/account-legal.component';
+import { addMapTiles } from '../../../shared/map-tiles';
 import { LanguageService } from '../../../core/services/language.service';
 import { SessionService } from '../../../core/services/session.service';
 import { ProfileService } from '../../../core/services/profile.service';
@@ -22,8 +29,6 @@ import { SafeUrlPipe } from '../../../core/pipes/safe-url.pipe';
 import { BarberPhotoService, BarberPhoto } from '../../../core/services/barber-photo.service';
 import { BarberServiceService } from '../../../core/services/barber-service.service';
 import { BarberServiceItem } from '../../../core/models/booking.models';
-
-declare const L: any;
 
 interface PredefinedServiceItem {
   id: string;
@@ -40,7 +45,7 @@ interface PredefinedServiceItem {
     CommonModule, ReactiveFormsModule, FormsModule, RouterLink,
     AvatarModule, CardModule, TagModule, ButtonModule,
     InputTextModule, InputNumberModule, TextareaModule, MessageModule,
-    LoadingSpinnerComponent, ErrorAlertComponent, SafeUrlPipe, QRCodeComponent
+    LoadingSpinnerComponent, ErrorAlertComponent, SafeUrlPipe, QRCodeComponent, MediaPipe, AccountLegalComponent
   ],
   templateUrl: './barber-profile.component.html',
   styleUrl: './barber-profile.component.css'
@@ -52,6 +57,7 @@ export class BarberProfileComponent implements AfterViewChecked {
   private barberServiceService = inject(BarberServiceService);
   private fb = inject(FormBuilder);
   private http = inject(HttpClient);
+  private images = inject(ImageService);
   langService = inject(LanguageService);
 
   isLoading = signal(true);
@@ -90,8 +96,6 @@ export class BarberProfileComponent implements AfterViewChecked {
   private editMarker: any = null;
   private mapInitialized = false;
 
-  private readonly CLOUDINARY_CLOUD_NAME = 'delf4ovww';
-  private readonly CLOUDINARY_UPLOAD_PRESET = 'barbergo_upload';
 
   predefinedServicesList: PredefinedServiceItem[] = [
     { id: 'coupe', name: 'Coupe de cheveux', nameAr: 'قصة شعر', icon: '/images/services/service-coupe.png', isImage: true },
@@ -115,26 +119,13 @@ export class BarberProfileComponent implements AfterViewChecked {
   });
 
   constructor() {
-    this.loadLeaflet();
     this.loadProfile();
-  }
-
-  loadLeaflet() {
-    if (!(window as any).L) {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-      document.head.appendChild(link);
-      const script = document.createElement('script');
-      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-      document.head.appendChild(script);
-    }
   }
 
   ngAfterViewChecked() {
     if (this.isEditMode() && !this.mapInitialized) {
       const mapEl = document.getElementById('edit-map');
-      if (mapEl && (window as any).L) this.initEditMap();
+      if (mapEl) this.initEditMap();
     }
     if (!this.isEditMode()) {
       this.mapInitialized = false;
@@ -151,29 +142,31 @@ export class BarberProfileComponent implements AfterViewChecked {
     const lat = this.profileForm.value.latitude || 33.5731;
     const lng = this.profileForm.value.longitude || -7.5898;
     this.editMap = L.map('edit-map').setView([lat, lng], 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap'
-    }).addTo(this.editMap);
+    addMapTiles(L, this.editMap);
     if (this.profileForm.value.latitude && this.profileForm.value.longitude) {
-      this.editMarker = L.marker([lat, lng]).addTo(this.editMap);
+      this.editMarker = L.marker([lat, lng], { icon: positionIcon() }).addTo(this.editMap);
     }
     this.editMap.on('click', (e: any) => {
       const { lat, lng } = e.latlng;
       if (this.editMarker) {
         this.editMarker.setLatLng([lat, lng]);
       } else {
-        this.editMarker = L.marker([lat, lng]).addTo(this.editMap);
+        this.editMarker = L.marker([lat, lng], { icon: positionIcon() }).addTo(this.editMap);
       }
       this.profileForm.patchValue({ latitude: lat, longitude: lng });
-      this.http.get<any>(
-        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`
-      ).subscribe({
-        next: (result) => {
-          if (result?.display_name) {
-            this.profileForm.patchValue({ address: result.display_name });
-          }
-        }
-      });
+      this.fillAddress(lat, lng);
+    });
+  }
+
+  private fillAddress(latitude: number, longitude: number) {
+    this.http.get<{ city: string; address: string }>(`${environment.apiBaseUrl}/public/geocoding/reverse`, {
+      params: { latitude, longitude, language: this.langService.lang() }
+    }).subscribe({
+      next: ({ address, city }) => {
+        const text = [address, city].filter(Boolean).join(', ');
+        if (text) this.profileForm.patchValue({ address: text });
+      },
+      error: () => undefined // L'adresse reste modifiable à la main.
     });
   }
 
@@ -194,18 +187,10 @@ export class BarberProfileComponent implements AfterViewChecked {
           if (this.editMarker) {
             this.editMarker.setLatLng([lat, lng]);
           } else {
-            this.editMarker = L.marker([lat, lng]).addTo(this.editMap);
+            this.editMarker = L.marker([lat, lng], { icon: positionIcon() }).addTo(this.editMap);
           }
         }
-        this.http.get<any>(
-          `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`
-        ).subscribe({
-          next: (result) => {
-            if (result?.display_name) {
-              this.profileForm.patchValue({ address: result.display_name });
-            }
-          }
-        });
+        this.fillAddress(lat, lng);
         this.isLocating.set(false);
         this.successMessage.set('Position detectee !');
         setTimeout(() => this.successMessage.set(''), 3000);
@@ -265,23 +250,19 @@ export class BarberProfileComponent implements AfterViewChecked {
   }
 
   onServiceImageSelected(event: Event) {
-    const input = event.target as HTMLInputElement;
-    if (!input.files || input.files.length === 0) return;
-    const file = input.files[0];
+    const file = pickedFiles(event)[0];
+    if (!file) return;
     this.isUploadingServiceImage.set(true);
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('upload_preset', this.CLOUDINARY_UPLOAD_PRESET);
-    this.http.post<any>(
-      `https://api.cloudinary.com/v1_1/${this.CLOUDINARY_CLOUD_NAME}/image/upload`,
-      formData
-    ).subscribe({
-      next: (response) => {
-        this.newServiceImageUrl.set(response.secure_url);
-        this.isUploadingServiceImage.set(false);
-      },
-      error: () => { this.isUploadingServiceImage.set(false); }
-    });
+    this.images.upload(file)
+      .then(url => this.newServiceImageUrl.set(url))
+      .catch(error => this.fail(error))
+      .finally(() => this.isUploadingServiceImage.set(false));
+  }
+
+  private fail(error: unknown) {
+    this.successMessage.set('');
+    this.errorMessage.set(this.langService.tr(imageError(error)));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   saveService() {
@@ -347,87 +328,48 @@ export class BarberProfileComponent implements AfterViewChecked {
     this.newServiceImageUrl.set('');
   }
 
-  // ✅ Upload photo avec preview immédiat
   onPhotoSelected(event: Event) {
-    const input = event.target as HTMLInputElement;
-    if (!input.files || input.files.length === 0) return;
-    const file = input.files[0];
-
-    // Preview local immédiat
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      this.previewPhotoUrl.set(e.target?.result as string);
-    };
-    reader.readAsDataURL(file);
-
+    const file = pickedFiles(event)[0];
+    if (!file) return;
+    const preview = URL.createObjectURL(file);
+    this.previewPhotoUrl.set(preview);
     this.isUploadingPhoto.set(true);
     this.errorMessage.set('');
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('upload_preset', this.CLOUDINARY_UPLOAD_PRESET);
-    this.http.post<any>(
-      `https://api.cloudinary.com/v1_1/${this.CLOUDINARY_CLOUD_NAME}/image/upload`,
-      formData
-    ).subscribe({
-      next: (response) => {
-        this.profileForm.patchValue({ photoUrl: response.secure_url });
+    this.images.upload(file)
+      .then(url => {
+        this.profileForm.patchValue({ photoUrl: url });
+        this.successMessage.set(this.langService.isArabic() ? 'الصورة جاهزة. احفظ ملفك لتأكيدها.' : 'Photo prête. Enregistre ton profil pour la garder.');
+      })
+      .catch(error => this.fail(error))
+      .finally(() => {
         this.previewPhotoUrl.set('');
+        URL.revokeObjectURL(preview);
         this.isUploadingPhoto.set(false);
-        this.successMessage.set('Photo uploadee !');
-        setTimeout(() => this.successMessage.set(''), 3000);
-      },
-      error: () => {
-        this.previewPhotoUrl.set('');
-        this.isUploadingPhoto.set(false);
-        this.errorMessage.set('Impossible d\'uploader la photo.');
-      }
-    });
+      });
   }
 
-  onGalleryPhotoSelected(event: Event, category: string) {
-    const input = event.target as HTMLInputElement;
-    if (!input.files || input.files.length === 0) return;
-    const files = Array.from(input.files);
+  async onGalleryPhotoSelected(event: Event, category: string) {
+    const files = pickedFiles(event);
     const barberId = this.sessionService.userId();
-    if (!barberId) return;
-
+    if (!files.length || !barberId || this.isUploadingGallery()) return;
     this.isUploadingGallery.set(true);
-    let completed = 0;
-
-    files.forEach(file => {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('upload_preset', this.CLOUDINARY_UPLOAD_PRESET);
-      this.http.post<any>(
-        `https://api.cloudinary.com/v1_1/${this.CLOUDINARY_CLOUD_NAME}/image/upload`,
-        formData
-      ).subscribe({
-        next: (response) => {
-          this.barberPhotoService.addBarberPhoto(
-            barberId, response.secure_url, this.newCaption(), category
-          ).subscribe({
-            next: (photo) => {
-              this.photos.update(photos => [photo, ...photos]);
-              completed++;
-              if (completed === files.length) {
-                this.newCaption.set('');
-                this.isUploadingGallery.set(false);
-                this.successMessage.set(`${files.length} photo(s) ajoutée(s) !`);
-                setTimeout(() => this.successMessage.set(''), 3000);
-              }
-            },
-            error: () => {
-              completed++;
-              if (completed === files.length) this.isUploadingGallery.set(false);
-            }
-          });
-        },
-        error: () => {
-          completed++;
-          if (completed === files.length) this.isUploadingGallery.set(false);
-        }
-      });
-    });
+    this.errorMessage.set('');
+    let added = 0;
+    try {
+      // Une par une : la limite de photos du compte s'arrête proprement et l'ordre est conservé.
+      for (const file of files) {
+        const url = await this.images.upload(file);
+        const photo = await firstValueFrom(this.barberPhotoService.addBarberPhoto(barberId, url, this.newCaption(), category));
+        this.photos.update(photos => [photo, ...photos]);
+        added++;
+      }
+      this.newCaption.set('');
+    } catch (error) {
+      this.fail(error);
+    } finally {
+      this.isUploadingGallery.set(false);
+    }
+    if (added) this.successMessage.set(this.langService.isArabic() ? `تمت إضافة ${added} صورة` : `${added} photo(s) ajoutée(s)`);
   }
 
   deletePhoto(photoId: number) {
@@ -581,4 +523,16 @@ export class BarberProfileComponent implements AfterViewChecked {
   get displayPhotoUrl(): string {
     return this.previewPhotoUrl() || this.profileForm.value.photoUrl || this.profile()?.photoUrl || '';
   }
+}
+
+/** Fichiers choisis ; le champ est vidé pour permettre de reprendre la même photo. */
+function pickedFiles(event: Event): File[] {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  input.value = '';
+  return files;
+}
+
+function positionIcon(): L.DivIcon {
+  return L.divIcon({ className: 'cutcut-position', iconSize: [24, 24], iconAnchor: [12, 12] });
 }

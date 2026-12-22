@@ -17,7 +17,10 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { TextareaModule } from 'primeng/textarea';
 import { LanguageService } from '../../../core/services/language.service';
-import { AuthService } from '../../../core/services/auth.service';
+import { AuthService, authError } from '../../../core/services/auth.service';
+import { EstablishmentActivity } from '../../../core/models/auth.models';
+import { PASSWORD_RULE, validPassword } from '../password-rule';
+import { PRIVACY_URL } from '../../../shared/legal';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 
 type RegisterRole = 'CLIENT' | 'BARBER';
@@ -60,6 +63,15 @@ export class RegisterComponent implements OnInit {
   isLoading = signal(false);
   errorMessage = signal('');
   fromBarberButton = signal(false);
+
+  /** Professionnel seul, ou centre avec une équipe. */
+  isEstablishment = signal(false);
+  readonly activities: { value: EstablishmentActivity; label: string }[] = [
+    { value: 'COIFFURE', label: 'Coiffure / Barber' }, { value: 'ESTHETIQUE', label: 'Esthétique' },
+    { value: 'ONGLERIE', label: 'Onglerie' }, { value: 'SPA', label: 'Spa' }, { value: 'MULTI', label: 'Centre multi-activités' }
+  ];
+  readonly passwordRule = PASSWORD_RULE;
+  readonly privacyUrl = PRIVACY_URL;
 
   // ✅ Ajout de l'option BOTH (Les deux)
   selectedCategory = signal<'HOMME' | 'FEMME' | 'BOTH'>('HOMME');
@@ -115,12 +127,13 @@ export class RegisterComponent implements OnInit {
       name: ['', [Validators.required]],
       email: ['', [Validators.required, Validators.email]],
       phone: ['', [Validators.required]],
-      password: ['', [Validators.required]],
+      password: ['', [Validators.required, (c: AbstractControl) => !c.value || validPassword(c.value) ? null : { passwordRule: true }]],
       confirmPassword: ['', [Validators.required]],
       shopName: [''],
       bio: [''],
       photoUrl: [''],
-      price: [null as number | null]
+      price: [null as number | null],
+      activity: ['COIFFURE' as EstablishmentActivity]
     },
     { validators: passwordMatchValidator }
   );
@@ -132,7 +145,8 @@ export class RegisterComponent implements OnInit {
 
   ngOnInit() {
     const role = this.route.snapshot.queryParamMap.get('role');
-    if (role === 'barber') {
+    if (role === 'barber' || role === 'centre') {
+      this.isEstablishment.set(role === 'centre');
       this.selectedRole.set('BARBER');
       this.fromBarberButton.set(true);
       this.applyRoleValidators('BARBER');
@@ -258,26 +272,27 @@ export class RegisterComponent implements OnInit {
       const allServices = [...selectedPredefined, ...customServicesFormatted];
       const globalPrice = allServices.length > 0 ? allServices[0].price : 0;
 
-      this.authService.registerBarber({
-        name: formValue.name!,
+      const account = {
+        name: formValue.name!.trim(),
         email: formValue.email!,
-        phone: formValue.phone!,
+        phone: formValue.phone!.trim(),
         password: formValue.password!,
-        shopName: formValue.shopName!,
+        shopName: formValue.shopName!.trim(),
         bio: formValue.bio || '',
-        photoUrl: formValue.photoUrl || '',
+        photoUrl: '',
         price: globalPrice,
         category: this.selectedCategory(),
         services: allServices
-      }).subscribe({
+      };
+      const request = this.isEstablishment()
+        ? this.authService.registerEstablishment({ ...account, establishmentName: account.shopName, activity: formValue.activity! })
+        : this.authService.registerBarber(account);
+      request.subscribe({
         next: () => {
           this.isLoading.set(false);
-          this.router.navigate(['/barber/dashboard']);
+          void this.router.navigateByUrl('/espace-pro', { replaceUrl: true });
         },
-        error: (error) => {
-          this.isLoading.set(false);
-          this.errorMessage.set(error?.error?.message || 'Inscription barbier impossible.');
-        }
+        error: (error) => this.fail(error)
       });
       return;
     }
@@ -292,10 +307,13 @@ export class RegisterComponent implements OnInit {
         this.isLoading.set(false);
         this.router.navigate(['/']);
       },
-      error: (error) => {
-        this.isLoading.set(false);
-        this.errorMessage.set(error?.error?.message || 'Inscription client impossible.');
-      }
+      error: (error) => this.fail(error)
     });
+  }
+
+  private fail(error: unknown) {
+    this.isLoading.set(false);
+    this.errorMessage.set(this.langService.tr(authError(error)));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 }

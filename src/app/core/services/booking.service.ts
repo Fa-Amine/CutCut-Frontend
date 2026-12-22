@@ -6,7 +6,8 @@ import {
   CancelBookingRequest,
   CompleteBookingRequest,
   CreateBookingRequest,
-  BookingResponse
+  ClientBooking,
+  ProfessionalBooking
 } from '../models/booking.models';
 
 export interface WalletTransaction {
@@ -25,36 +26,36 @@ export class BookingService {
   private http = inject(HttpClient);
   private readonly baseUrl = environment.apiBaseUrl;
 
-  createBooking(payload: CreateBookingRequest): Observable<BookingResponse> {
-    return this.http.post<BookingResponse>(`${this.baseUrl}/bookings`, payload);
+  createBooking(payload: CreateBookingRequest): Observable<ClientBooking> {
+    return this.http.post<ClientBooking>(`${this.baseUrl}/bookings`, payload);
   }
 
-  getClientBookings(clientId: number): Observable<BookingResponse[]> {
-    return this.http.get<BookingResponse[]>(`${this.baseUrl}/bookings/client/${clientId}`);
+  getClientBookings(clientId: number): Observable<ClientBooking[]> {
+    return this.http.get<ClientBooking[]>(`${this.baseUrl}/bookings/client/${clientId}`);
   }
 
-  getBarberBookings(barberId: number): Observable<BookingResponse[]> {
-    return this.http.get<BookingResponse[]>(`${this.baseUrl}/bookings/barber/${barberId}`);
+  getBarberBookings(barberId: number): Observable<ProfessionalBooking[]> {
+    return this.http.get<ProfessionalBooking[]>(`${this.baseUrl}/bookings/barber/${barberId}`);
   }
 
-  acceptBooking(bookingId: number): Observable<BookingResponse> {
-    return this.http.put<BookingResponse>(`${this.baseUrl}/bookings/${bookingId}/accept`, {});
+  acceptBooking(bookingId: number): Observable<ProfessionalBooking> {
+    return this.http.put<ProfessionalBooking>(`${this.baseUrl}/bookings/${bookingId}/accept`, {});
   }
 
-  rejectBooking(bookingId: number): Observable<BookingResponse> {
-    return this.http.put<BookingResponse>(`${this.baseUrl}/bookings/${bookingId}/reject`, {});
+  rejectBooking(bookingId: number): Observable<ProfessionalBooking> {
+    return this.http.put<ProfessionalBooking>(`${this.baseUrl}/bookings/${bookingId}/reject`, {});
   }
 
-  cancelBookingByBarber(bookingId: number, barberId: number): Observable<BookingResponse> {
-    return this.http.put<BookingResponse>(`${this.baseUrl}/bookings/${bookingId}/cancel-by-barber`, { barberId });
+  cancelBookingByBarber(bookingId: number, barberId: number): Observable<ProfessionalBooking> {
+    return this.http.put<ProfessionalBooking>(`${this.baseUrl}/bookings/${bookingId}/cancel-by-barber`, { barberId });
   }
 
-  completeBookingByBarber(bookingId: number, payload: CompleteBookingRequest): Observable<BookingResponse> {
-    return this.http.put<BookingResponse>(`${this.baseUrl}/bookings/${bookingId}/complete`, payload);
+  completeBookingByBarber(bookingId: number, payload: CompleteBookingRequest): Observable<ProfessionalBooking> {
+    return this.http.put<ProfessionalBooking>(`${this.baseUrl}/bookings/${bookingId}/complete`, payload);
   }
 
-  cancelBookingByClient(bookingId: number, payload: CancelBookingRequest): Observable<BookingResponse> {
-    return this.http.put<BookingResponse>(`${this.baseUrl}/bookings/${bookingId}/cancel`, payload);
+  cancelBookingByClient(bookingId: number, payload: CancelBookingRequest): Observable<ClientBooking> {
+    return this.http.put<ClientBooking>(`${this.baseUrl}/bookings/${bookingId}/cancel`, payload);
   }
 
   getWalletTransactions(barberId: number): Observable<WalletTransaction[]> {

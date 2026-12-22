@@ -7,7 +7,7 @@ import { MessageModule } from 'primeng/message';
 import { LanguageService } from '../../../core/services/language.service';
 import { BookingService } from '../../../core/services/booking.service';
 import { SessionService } from '../../../core/services/session.service';
-import { BookingResponse } from '../../../core/models/booking.models';
+import { ProfessionalBooking } from '../../../core/models/booking.models';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
@@ -30,7 +30,7 @@ export class BarberBookingsComponent implements OnDestroy {
   isLoading = signal(true);
   errorMessage = signal('');
   successMessage = signal('');
-  bookings = signal<BookingResponse[]>([]);
+  bookings = signal<ProfessionalBooking[]>([]);
   now = signal(Date.now());
 
   private timer: any;
@@ -77,7 +77,7 @@ export class BarberBookingsComponent implements OnDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
-  canCancelBooking(booking: BookingResponse): boolean {
+  canCancelBooking(booking: ProfessionalBooking): boolean {
     if (booking.status === 'PENDING') return true;
     if (booking.status !== 'CONFIRMED' && booking.status !== 'ACCEPTED') return false;
     if (!booking.confirmedAt) return true;
@@ -86,13 +86,13 @@ export class BarberBookingsComponent implements OnDestroy {
     return (this.now() - confirmedAt) < tenMinutes;
   }
 
-  canCompleteBooking(booking: BookingResponse): boolean {
+  canCompleteBooking(booking: ProfessionalBooking): boolean {
     if (booking.status !== 'CONFIRMED' && booking.status !== 'ACCEPTED') return false;
     const slotTime = new Date(booking.slot.startTime).getTime();
     return this.now() >= slotTime;
   }
 
-  getRemainingTime(booking: BookingResponse): string {
+  getRemainingTime(booking: ProfessionalBooking): string {
     if (!booking.confirmedAt) return '';
     const confirmedAt = new Date(booking.confirmedAt).getTime();
     const tenMinutes = 10 * 60 * 1000;
@@ -140,7 +140,7 @@ export class BarberBookingsComponent implements OnDestroy {
     });
   }
 
-  rejectBooking(bookingId: number, booking: BookingResponse) {
+  rejectBooking(bookingId: number, booking: ProfessionalBooking) {
     const barberId = this.sessionService.userId();
     if (!barberId) return;
 
@@ -195,7 +195,7 @@ export class BarberBookingsComponent implements OnDestroy {
     });
   }
 
-  getStatusLabel(booking: BookingResponse): string {
+  getStatusLabel(booking: ProfessionalBooking): string {
     const status = booking.status;
     const slotTime = new Date(booking.slot.startTime).getTime();
     const now = this.now();
@@ -214,7 +214,7 @@ export class BarberBookingsComponent implements OnDestroy {
     }
   }
 
-  getStatusSeverity(booking: BookingResponse): 'warn' | 'success' | 'contrast' | 'danger' | 'info' {
+  getStatusSeverity(booking: ProfessionalBooking): 'warn' | 'success' | 'contrast' | 'danger' | 'info' {
     const status = booking.status;
     const slotTime = new Date(booking.slot.startTime).getTime();
     const now = this.now();
@@ -245,6 +245,10 @@ export class BarberBookingsComponent implements OnDestroy {
     return new Date(dateTime).toLocaleTimeString(locale, {
       hour: '2-digit', minute: '2-digit', hour12: false
     });
+  }
+
+  clientName(booking: ProfessionalBooking): string {
+    return booking.client?.name ?? this.langService.copy().deletedClient;
   }
 
   getInitials(name: string): string {

@@ -10,14 +10,14 @@
     <app-loading-spinner *ngIf="isLoading()" [message]="langService.t().loadingProfile"></app-loading-spinner>
     <app-error-alert *ngIf="!isLoading() && errorMessage()" [title]="langService.t().error" [message]="errorMessage()"></app-error-alert>
 
-    <p-card *ngIf="!isLoading() && !errorMessage() && profile()">
+    <p-card *ngIf="!isLoading() && profile()">
       <div class="profile-card">
 
         <!-- ✅ Photo de profil -->
         <div class="profile-top">
           <div class="photo-container" style="position:relative; display:inline-block;">
             <ng-container *ngIf="photoUrl(); else clientAvatar">
-              <img [src]="photoUrl()" [alt]="profile()!.name"
+              <img [src]="photoUrl() | media" [alt]="profile()!.name"
                 style="width:80px; height:80px; border-radius:999px; object-fit:cover; border:2px solid #e5e5e5;" />
             </ng-container>
             <ng-template #clientAvatar>
@@ -74,7 +74,7 @@
           <ng-container *ngIf="isEditMode()">
             <button pButton type="button"
               [label]="langService.t().saveBtn"
-              [disabled]="isSaving()"
+              [disabled]="isSaving() || isUploadingPhoto()"
               (click)="saveProfile()">
             </button>
             <button pButton type="button"
@@ -87,5 +87,6 @@
 
       </div>
     </p-card>
+    <app-account-legal *ngIf="!isLoading()"></app-account-legal>
   </div>
 </section>

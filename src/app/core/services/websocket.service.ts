@@ -1,58 +1,65 @@
-import { Injectable, inject } from '@angular/core';
-import { Client } from '@stomp/stompjs';
+import { Injectable, effect, inject, signal } from '@angular/core';
+import { Subject } from 'rxjs';
+import type { Client } from '@stomp/stompjs';
 import { SessionService } from './session.service';
-import { signal } from '@angular/core';
 import { environment } from '../../../environments/environment';
 
+/**
+ * Notifications en direct. La connexion suit la session : ouverte à la connexion, fermée à la déconnexion.
+ * Le jeton est envoyé dans l'en-tête STOMP ; le serveur n'autorise que les sujets du compte.
+ */
 @Injectable({ providedIn: 'root' })
 export class WebSocketService {
-  private sessionService = inject(SessionService);
+  private readonly session = inject(SessionService);
   private client: Client | null = null;
+  private generation = 0;
   private audioContext: AudioContext | null = null;
 
-  notifications = signal<string[]>([]);
-  unreadCount = signal(0);
+  readonly notifications = signal<string[]>([]);
+  readonly unreadCount = signal(0);
+  /** Un message de discussion est arrivé : relire la conversation par l'API. */
+  readonly chat$ = new Subject<void>();
 
-  connect() {
-    const userId = this.sessionService.userId();
-    if (!userId || this.client?.active) return;
-
-    const isBarber = this.sessionService.isBarber();
-    const isClient = this.sessionService.isClient();
-
-    const wsUrl = environment.production 
-  ? 'https://cutcut.online/ws' 
-  : 'http://localhost:8080/ws';
-
-    this.client = new Client({
-      webSocketFactory: () => {
-        const SockJS = (window as any).SockJS;
-        return new SockJS(wsUrl);
-      },
-      reconnectDelay: 5000,
-      onConnect: () => {
-        if (isBarber) {
-          this.client!.subscribe(`/topic/barber/${userId}`, (message) => {
-            this.addNotification(message.body);
-            this.showBrowserNotification(message.body);
-            this.playNotificationSound('barber');
-          });
-
-        }
-        if (isClient) {
-          this.client!.subscribe(`/topic/client/${userId}`, (message) => {
-            this.addNotification(message.body);
-            this.showBrowserNotification(message.body);
-            this.playNotificationSound('client');
-          });
-        }
-      }
+  constructor() {
+    effect(() => {
+      const token = this.session.token();
+      const id = this.session.userId();
+      const role = this.session.role();
+      this.close();
+      this.clearNotifications();
+      if (token && id && role !== 'ADMIN') void this.open(token, id, role === 'BARBER' ? 'barber' : 'client');
     });
-    this.client.activate();
   }
 
-  disconnect() {
-    this.client?.deactivate();
+  private async open(token: string, id: number, kind: 'barber' | 'client'): Promise<void> {
+    const generation = this.generation;
+    const [{ Client }, { default: SockJS }] = await Promise.all([
+      import('@stomp/stompjs'), import('sockjs-client/dist/sockjs.min.js'),
+    ]);
+    // Déconnexion ou changement de compte pendant le chargement.
+    if (generation !== this.generation) return;
+    const client = new Client({
+      webSocketFactory: () => new SockJS(environment.wsUrl),
+      connectHeaders: { Authorization: `Bearer ${token}` },
+      reconnectDelay: 5000,
+      onConnect: () => {
+        client.subscribe(`/topic/${kind}/${id}`, message => {
+          this.addNotification(message.body);
+          this.showBrowserNotification(message.body);
+          this.playNotificationSound(kind);
+        });
+        client.subscribe(`/topic/chat/${id}`, () => this.chat$.next());
+      },
+      // Accès refusé : inutile de réessayer en boucle, les pages restent à jour par l'API.
+      onStompError: () => void client.deactivate(),
+    });
+    this.client = client;
+    client.activate();
+  }
+
+  private close(): void {
+    this.generation++;
+    void this.client?.deactivate();
     this.client = null;
   }
 

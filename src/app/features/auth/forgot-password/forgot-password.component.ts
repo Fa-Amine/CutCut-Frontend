@@ -7,7 +7,8 @@ import { PasswordModule } from 'primeng/password';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { LanguageService } from '../../../core/services/language.service';
-import { AuthService } from '../../../core/services/auth.service';
+import { AuthService, authError } from '../../../core/services/auth.service';
+import { PASSWORD_RULE, validPassword } from '../password-rule';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 
 @Component({
@@ -54,7 +55,7 @@ export class ForgotPasswordComponent {
       },
       error: (error) => {
         this.isLoading.set(false);
-        this.errorMessage.set(error?.error?.message || 'Aucun compte associe a cet email.');
+        this.errorMessage.set(this.langService.tr(authError(error)));
       }
     });
   }
@@ -62,6 +63,10 @@ export class ForgotPasswordComponent {
   resetPassword() {
     if (!this.code || !this.newPassword || !this.confirmPassword) {
       this.errorMessage.set('Veuillez remplir tous les champs.');
+      return;
+    }
+    if (!validPassword(this.newPassword)) {
+      this.errorMessage.set(this.langService.tr(PASSWORD_RULE));
       return;
     }
     if (this.newPassword !== this.confirmPassword) {
@@ -79,7 +84,7 @@ export class ForgotPasswordComponent {
       },
       error: (error) => {
         this.isLoading.set(false);
-        this.errorMessage.set(error?.error?.message || 'Code incorrect ou expire.');
+        this.errorMessage.set(this.langService.tr(authError(error)));
       }
     });
   }

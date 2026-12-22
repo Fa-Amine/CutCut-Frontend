@@ -3,8 +3,6 @@ import {
   computed,
   inject,
   signal,
-  OnInit,
-  OnDestroy,
 } from '@angular/core';
 
 import { CommonModule } from '@angular/common';
@@ -19,6 +17,7 @@ import { ButtonModule } from 'primeng/button';
 import { LanguageService } from '../../../core/services/language.service';
 import { SessionService } from '../../../core/services/session.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { ProfessionalAccessService } from '../../../core/services/professional-access.service';
 import { WebSocketService } from '../../../core/services/websocket.service';
 
 interface NavLink {
@@ -38,13 +37,15 @@ interface NavLink {
   templateUrl: './navbar.component.html',
   styleUrl: './navbar.component.css',
 })
-export class NavbarComponent implements OnInit, OnDestroy {
+export class NavbarComponent {
   private authService = inject(AuthService);
   private router = inject(Router);
 
   langService = inject(LanguageService);
   sessionService = inject(SessionService);
   wsService = inject(WebSocketService);
+
+  private access = inject(ProfessionalAccessService);
 
   mobileMenuOpen = signal(false);
   showNotifications = signal(false);
@@ -56,6 +57,14 @@ export class NavbarComponent implements OnInit, OnDestroy {
           label: this.langService.t().dashboard,
           path: '/admin/dashboard',
         },
+      ];
+    }
+
+    // Directeurs et employés : tout se passe dans l'espace équipe.
+    if (this.sessionService.isBarber() && (this.access.state() === 'DIRECTOR' || this.access.state() === 'EMPLOYEE')) {
+      return [
+        { label: this.langService.tr('Mon espace'), path: '/espace-pro' },
+        { label: '💬 Messages', path: '/barber/messages' },
       ];
     }
 
@@ -133,16 +142,6 @@ export class NavbarComponent implements OnInit, OnDestroy {
     ];
   });
 
-  ngOnInit(): void {
-    if (!this.sessionService.isGuest()) {
-      this.wsService.connect();
-    }
-  }
-
-  ngOnDestroy(): void {
-    this.wsService.disconnect();
-  }
-
   toggleNotifications(): void {
     this.showNotifications.update((value) => !value);
 
@@ -169,7 +168,6 @@ export class NavbarComponent implements OnInit, OnDestroy {
   }
 
   logout(): void {
-    this.wsService.disconnect();
     this.authService.logout();
     this.closeMobileMenu();
     this.router.navigate(['/']);

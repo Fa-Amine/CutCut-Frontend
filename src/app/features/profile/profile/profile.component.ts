@@ -6,7 +6,9 @@ import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
-import { HttpClient } from '@angular/common/http';
+import { ImageService, imageError } from '../../../core/services/image.service';
+import { MediaPipe } from '../../../shared/media.pipe';
+import { AccountLegalComponent } from '../../../shared/account-legal.component';
 import { LanguageService } from '../../../core/services/language.service';
 import { SessionService } from '../../../core/services/session.service';
 import { ProfileService } from '../../../core/services/profile.service';
@@ -21,7 +23,7 @@ import { ErrorAlertComponent } from '../../../shared/components/error-alert/erro
     CommonModule, ReactiveFormsModule,
     AvatarModule, CardModule, ButtonModule,
     InputTextModule, MessageModule,
-    LoadingSpinnerComponent, ErrorAlertComponent
+    LoadingSpinnerComponent, ErrorAlertComponent, MediaPipe, AccountLegalComponent
   ],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.css'
@@ -30,7 +32,7 @@ export class ProfileComponent {
   private sessionService = inject(SessionService);
   private profileService = inject(ProfileService);
   private fb = inject(FormBuilder);
-  private http = inject(HttpClient);
+  private images = inject(ImageService);
   langService = inject(LanguageService);
 
   isLoading = signal(true);
@@ -42,8 +44,6 @@ export class ProfileComponent {
   profile = signal<ClientProfile | null>(null);
   photoUrl = signal('');
 
-  private readonly CLOUDINARY_CLOUD_NAME = 'delf4ovww';
-  private readonly CLOUDINARY_UPLOAD_PRESET = 'barbergo_upload';
 
   profileForm = this.fb.group({
     name: ['', [Validators.required]],
@@ -82,30 +82,18 @@ export class ProfileComponent {
     });
   }
 
-  // ✅ Upload photo Cloudinary
   onPhotoSelected(event: Event) {
     const input = event.target as HTMLInputElement;
     if (!input.files || input.files.length === 0) return;
     const file = input.files[0];
+    input.value = '';
     this.isUploadingPhoto.set(true);
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('upload_preset', this.CLOUDINARY_UPLOAD_PRESET);
-    this.http.post<any>(
-      `https://api.cloudinary.com/v1_1/${this.CLOUDINARY_CLOUD_NAME}/image/upload`,
-      formData
-    ).subscribe({
-      next: (response) => {
-        this.photoUrl.set(response.secure_url);
-        this.isUploadingPhoto.set(false);
-        this.successMessage.set(this.langService.isArabic() ? 'تم رفع الصورة !' : 'Photo uploadee !');
-        setTimeout(() => this.successMessage.set(''), 3000);
-      },
-      error: () => {
-        this.isUploadingPhoto.set(false);
-        this.errorMessage.set('Impossible d\'uploader la photo.');
-      }
-    });
+    this.errorMessage.set('');
+    this.images.upload(file).then(url => {
+      this.photoUrl.set(url);
+      this.successMessage.set(this.langService.isArabic() ? 'الصورة جاهزة. احفظ ملفك لتأكيدها.' : 'Photo prête. Enregistre ton profil pour la garder.');
+    }).catch(error => this.errorMessage.set(this.langService.tr(imageError(error))))
+      .finally(() => this.isUploadingPhoto.set(false));
   }
 
   startEdit() {
@@ -122,6 +110,7 @@ export class ProfileComponent {
         email: profile.email,
         phone: profile.phone
       });
+      this.photoUrl.set(profile.photoUrl || '');
     }
     this.isEditMode.set(false);
     this.errorMessage.set('');

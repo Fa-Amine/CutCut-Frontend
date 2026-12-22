@@ -3,7 +3,7 @@
     <div class="auth-left">
       <div class="auth-illustration-card">
         <img
-          src="\assets\images\login-illustration.jpg"
+          src="/assets/images/login-illustration.jpg"
           [alt]="langService.lang() === 'fr' ? 'Illustration salon de coiffure' : 'رسم توضيحي لأدوات الحلاقة'" />
       </div>
     </div>
@@ -14,6 +14,7 @@
           <button type="button" class="back-btn" (click)="goBack()">
             ← {{ langService.lang() === 'ar' ? 'رجوع' : 'Retour' }}
           </button>
+          <p *ngIf="notice && !errorMessage()" class="login-notice" role="status">{{ langService.tr(notice) }}</p>
           <app-error-alert
             *ngIf="errorMessage()"
             title="Erreur"
@@ -27,6 +28,7 @@
             <label for="email">{{ langService.t().email }}</label>
             <input
               id="email"
+              autocomplete="username"
               type="email"
               pInputText
               formControlName="email"
@@ -43,6 +45,7 @@
             <label for="password">{{ langService.t().password }}</label>
             <p-password
               inputId="password"
+              autocomplete="current-password"
               formControlName="password"
               [feedback]="false"
               [toggleMask]="true"
@@ -55,7 +58,7 @@
             </small>
 
             <!-- ✅ Lien Mot de passe oublié -->
-            <a routerLink="/forgot-password"
+            <a routerLink="/forgot-password" class="forgot-link"
               style="display:block; text-align:right; margin-top:6px; font-size:0.85rem; color:#171717; font-weight:600; text-decoration:underline; cursor:pointer;">
               {{ langService.lang() === 'ar' ? 'نسيت كلمة المرور؟' : 'Mot de passe oublie ?' }}
             </a>

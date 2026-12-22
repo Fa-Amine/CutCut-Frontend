@@ -364,3 +364,7 @@
   .stat-body strong { font-size: 1.25rem; }
   .pending-alert { flex-wrap: wrap; }
 }
+
+.centre-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.centre-links a { display: grid; gap: 4px; padding: 16px 20px; border: 1px solid #d9e1e8; border-radius: 16px; background: #fff; color: inherit; text-decoration: none; }
+.centre-links span { font-size: 13px; color: #525252; }

@@ -7,7 +7,8 @@ import { PasswordModule } from 'primeng/password';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { LanguageService } from '../../../core/services/language.service';
-import { AuthService } from '../../../core/services/auth.service';
+import { AuthService, authError } from '../../../core/services/auth.service';
+import { redirectAfterLogin } from '../../../core/navigation';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 
 @Component({
@@ -28,6 +29,11 @@ export class LoginComponent implements OnInit {
   private location = inject(Location);
   private route = inject(ActivatedRoute);
   langService = inject(LanguageService);
+  /** Pourquoi la page de connexion s'affiche : session expirée ou compte supprimé. */
+  notice = ({
+    expired: 'Ta session a expiré. Reconnecte-toi pour continuer.',
+    deleted: 'Ton compte a été supprimé.',
+  } as Record<string, string>)[this.route.snapshot.queryParamMap.get('notice') ?? ''] ?? '';
   isLoading = signal(false);
   errorMessage = signal('');
   loginForm = this.fb.group({
@@ -43,7 +49,8 @@ export class LoginComponent implements OnInit {
   goBack() {
     const redirect = this.route.snapshot.queryParamMap.get('redirect');
     if (redirect) {
-      this.router.navigate([redirect]);
+      // Une page privée renverrait aussitôt ici : retour à la fiche consultée, sinon à l'accueil.
+      this.router.navigateByUrl(/^\/(?:barbers|centres)\/[1-9]\d*$/.test(redirect) ? redirect : '/');
     } else {
       this.location.back();
     }
@@ -61,21 +68,12 @@ export class LoginComponent implements OnInit {
     }).subscribe({
       next: (response) => {
         this.isLoading.set(false);
-        if (response.role === 'ADMIN') {
-          this.router.navigate(['/admin/dashboard']);
-          return;
-        }
-        if (response.role === 'BARBER') {
-          this.router.navigate(['/barber/dashboard']);
-          return;
-        }
-        this.router.navigate(['/']);
+        const requested = this.route.snapshot.queryParamMap.get('redirect');
+        void this.router.navigateByUrl(redirectAfterLogin(response.role, requested), { replaceUrl: true });
       },
       error: (error) => {
         this.isLoading.set(false);
-        this.errorMessage.set(
-          error?.error?.message || 'Connexion impossible. Veuillez reessayer.'
-        );
+        this.errorMessage.set(this.langService.tr(authError(error)));
       }
     });
   }

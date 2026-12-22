@@ -33,6 +33,17 @@
         <span aria-hidden="true">→</span>
       </a>
 
+      <div class="centre-links">
+        <a routerLink="/establishment/setup">
+          <strong>{{ langService.tr('Créer mon centre') }}</strong>
+          <span>{{ langService.isArabic() ? 'فريق، تخطيط وحجوزات في مكان واحد' : 'Équipe, planning et réservations au même endroit' }}</span>
+        </a>
+        <a routerLink="/team" [queryParams]="{ mode: 'join' }">
+          <strong>{{ langService.isArabic() ? 'الانضمام إلى مركز' : 'Rejoindre un centre' }}</strong>
+          <span>{{ langService.isArabic() ? 'بالرمز الذي سلمه لك المدير' : 'Avec le code transmis par le directeur' }}</span>
+        </a>
+      </div>
+
       <!-- STATS GRID -->
       <div class="stats-grid">
         <div class="stat-card">
@@ -90,10 +101,10 @@
             <div class="booking-list" *ngIf="upcomingBookings().length">
               <div class="booking-item" *ngFor="let booking of upcomingBookings()">
                 <div class="booking-avatar">
-                  {{ booking.client.name[0].toUpperCase() }}
+                  {{ clientName(booking).charAt(0).toUpperCase() }}
                 </div>
                 <div class="booking-info">
-                  <strong>{{ booking.client.name }}</strong>
+                  <strong>{{ clientName(booking) }}</strong>
                   <span>{{ formatDate(booking.slot.startTime) }} · {{ formatTime(booking.slot.startTime) }}</span>
                 </div>
                 <p-tag

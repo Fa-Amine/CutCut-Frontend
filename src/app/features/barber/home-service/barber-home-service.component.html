@@ -23,7 +23,7 @@
       <div *ngIf="applicationError()" class="error" role="alert">{{ applicationError() }}</div>
       <ng-container *ngIf="privateApi.ready() && access() && !loadingStatus()">
         <p class="badge" *ngIf="!canApply" [class.active]="enabled()">{{ enabled() ? tr('Service actif', 'الخدمة مفعلة') : tr('Service non activé', 'الخدمة غير مفعلة') }}</p>
-        <p *ngIf="enabled()">{{ tr('Les clients peuvent te contacter si ta position se trouve dans leur rayon de recherche.', 'يمكن للزبائن التواصل معك إذا كنت داخل نطاق بحثهم.') }}</p>
+        <p *ngIf="enabled()">{{ tr('Les demandes proches de toi apparaissent ici. Propose ton prix : le client choisit.', 'تظهر هنا الطلبات القريبة منك. اقترح سعرك والزبون يختار.') }}</p>
         <ng-container *ngIf="!applicationError()">
           <p *ngIf="status() === 'PENDING'" class="notice">{{ tr('Ton dossier a bien été envoyé. L’administrateur va l’examiner. Les demandes clients seront accessibles après son acceptation.', 'تم إرسال ملفك. سيراجعه المسؤول، وستتاح طلبات الزبائن بعد الموافقة.') }}</p>
           <p *ngIf="status() === 'APPROVED'" class="success">{{ tr('Ton dossier a été accepté.', 'تم قبول ملفك.') }}</p>
@@ -72,31 +72,6 @@
       </div>
     </aside>
 
-    <main class="inbox" *ngIf="privateApi.ready() && enabled()">
-      <div class="inbox-head">
-        <div><h2>{{ tr('Demandes reçues', 'الطلبات الواردة') }} <span class="count">{{ requests().length }}</span></h2>
-          <p *ngIf="unread()">{{ unread() }} {{ tr('message(s) non lu(s)', 'رسائل غير مقروءة') }}</p>
-        </div>
-        <button class="button primary" type="button" (click)="loadRequests()" [disabled]="loadingRequests()">
-          {{ loadingRequests() ? tr('Chargement…', 'جارٍ التحميل…') : tr('Actualiser les demandes', 'تحديث الطلبات') }}
-        </button>
-      </div>
-      <p class="help" *ngIf="updatedAt()">{{ tr('Dernière actualisation', 'آخر تحديث') }} : {{ updatedAt() | date:'shortTime' }}</p>
-      <div *ngIf="inboxError()" class="error" role="alert">{{ inboxError() }}</div>
-      <p *ngIf="failedConversations()" class="notice" role="status">{{ failedConversations() }} {{ tr('conversation(s) non chargée(s). Actualise pour réessayer ou ouvre Messages.', 'محادثات لم يتم تحميلها. أعد التحديث أو افتح الرسائل.') }}</p>
-      <p class="help">{{ tr('Les demandes affichées proviennent de Messages. Consulte la discussion pour répondre, convenir du prix et confirmer le rendez-vous avant de te déplacer.', 'تأتي الطلبات من الرسائل. افتح المحادثة للرد والاتفاق على السعر وتأكيد الموعد قبل التنقل.') }}</p>
-      <div class="card empty" *ngIf="!loadingRequests() && !inboxError() && !failedConversations() && !requests().length">
-        <h3>{{ tr('Aucune demande à domicile reçue', 'لم تتلق طلبات منزلية بعد') }}</h3>
-        <p>{{ tr('Vérifie ton activation et ta position. Les demandes apparaîtront ici après leur envoi par un client.', 'تحقق من التفعيل والموقع. تظهر الطلبات هنا بعد إرسالها من الزبون.') }}</p>
-      </div>
-      <article class="card request" *ngFor="let request of requests()">
-        <header><div><h3>{{ request.clientName }}</h3><time>{{ request.sentAt | date:'medium' }}</time></div>
-          <span class="badge" *ngIf="!request.read">{{ tr('Non lu', 'غير مقروء') }}</span>
-        </header>
-        <pre>{{ request.content }}</pre>
-        <a class="button primary" [routerLink]="['/chat', request.clientId]">{{ tr('Ouvrir la discussion et répondre', 'فتح المحادثة والرد') }}</a>
-      </article>
-      <a class="button secondary messages" routerLink="/barber/messages">{{ tr('Toutes mes conversations', 'جميع محادثاتي') }}</a>
-    </main>
+    <app-barber-home-jobs class="inbox" *ngIf="privateApi.ready() && enabled()"></app-barber-home-jobs>
   </div>
 </section>

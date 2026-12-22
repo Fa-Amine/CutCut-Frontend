@@ -6,7 +6,8 @@
     "start": "ng serve",
     "build": "ng build --configuration production --output-path=dist",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "test:ci": "ng test --watch=false"
   },
   "private": true,
   "dependencies": {
@@ -19,6 +20,8 @@
     "@angular/platform-browser": "^19.1.0",
     "@angular/platform-browser-dynamic": "^19.1.0",
     "@angular/router": "^19.2.21",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/poppins": "^5.3.1",
     "@primeng/themes": "^19.1.4",
     "@stomp/stompjs": "^7.3.0",
     "angularx-qrcode": "^19.0.0",

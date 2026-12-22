@@ -1,3 +1,5 @@
+import { inject } from '@angular/core';
+import { WebSocketService } from './core/services/websocket.service';
 import { Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { CommonModule } from '@angular/common';
@@ -9,5 +11,8 @@ import { CommonModule } from '@angular/common';
   styleUrl: './app.component.css'
 })
 export class AppComponent {
+  // Suit la session sur toutes les pages, y compris l'espace équipe.
+  private readonly live = inject(WebSocketService);
+
   title = 'barber-web-app';
 }

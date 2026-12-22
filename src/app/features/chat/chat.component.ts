@@ -1,6 +1,7 @@
 import { Component, inject, signal, OnInit, OnDestroy, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ChatService, ChatMessage } from '../../core/services/chat.service';
 import { SessionService } from '../../core/services/session.service';
@@ -27,10 +28,11 @@ export class ChatComponent implements OnInit, OnDestroy {
   newMessage = signal('');
   isLoading = signal(true);
   isSending = signal(false);
+  sendError = signal('');
   partnerName = signal('');
   partnerId = signal<number>(0);
 
-  private wsSubscription: any = null;
+  private wsSubscription?: Subscription;
   private refreshInterval: any = null;
   private firstLoad = true;
 
@@ -41,8 +43,8 @@ export class ChatComponent implements OnInit, OnDestroy {
     this.subscribeToWebSocket(partnerId);
 
     this.refreshInterval = setInterval(() => {
-      this.loadMessagesSilently(partnerId);
-    }, 5000);
+      if (!document.hidden) this.loadMessagesSilently(partnerId);
+    }, 15000);
   }
 
   loadPartnerName(msgs: ChatMessage[]) {
@@ -102,14 +104,7 @@ export class ChatComponent implements OnInit, OnDestroy {
   }
 
   subscribeToWebSocket(partnerId: number) {
-    const myId = this.sessionService.userId();
-    if (!myId) return;
-    const client = (this.wsService as any).client;
-    if (client?.active) {
-      this.wsSubscription = client.subscribe(`/topic/chat/${myId}`, () => {
-        this.loadMessagesSilently(partnerId);
-      });
-    }
+    this.wsSubscription = this.wsService.chat$.subscribe(() => this.loadMessagesSilently(partnerId));
   }
 
   sendMessage() {
@@ -119,7 +114,8 @@ export class ChatComponent implements OnInit, OnDestroy {
     if (!content || !myId) return;
 
     this.isSending.set(true);
-    this.chatService.sendMessage(myId, partnerId, content).subscribe({
+    this.sendError.set('');
+    this.chatService.sendMessage(partnerId, content).subscribe({
       next: (msg) => {
         this.messages.update(msgs => [...msgs, msg]);
         this.newMessage.set('');
@@ -127,7 +123,10 @@ export class ChatComponent implements OnInit, OnDestroy {
         // ✅ Scroll après envoi
         setTimeout(() => this.scrollToBottom(), 100);
       },
-      error: () => this.isSending.set(false)
+      error: () => {
+        this.isSending.set(false);
+        this.sendError.set(this.langService.isArabic() ? 'تعذر إرسال الرسالة. حاول من جديد.' : 'Le message n’a pas été envoyé. Réessaie.');
+      }
     });
   }
 

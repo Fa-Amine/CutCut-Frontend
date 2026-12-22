@@ -213,3 +213,4 @@
 
   .message-bubble { max-width: 85%; }
 }
+.send-error { margin: 0; padding: 8px 16px; color: #b91c1c; font-size: 0.85rem; }

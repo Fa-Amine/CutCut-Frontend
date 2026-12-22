@@ -4,7 +4,7 @@
 <!-- LIGHTBOX -->
 <div class="lightbox" *ngIf="lightboxPhoto()" (click)="closeLightbox()">
   <button class="lightbox-close" (click)="closeLightbox()">X</button>
-  <img [src]="lightboxPhoto()!" alt="Photo" (click)="$event.stopPropagation()" />
+  <img [src]="lightboxPhoto() | media" alt="Photo" (click)="$event.stopPropagation()" />
 </div>
 
 <section class="barber-details-page">
@@ -23,7 +23,7 @@
           <div class="barber-profile-card">
             <div class="barber-top">
               <ng-container *ngIf="barber()!.photoUrl; else initialsAvatar">
-                <img [src]="barber()!.photoUrl!" [alt]="barber()!.name"
+                <img [src]="barber()!.photoUrl | media" [alt]="barber()!.name"
                   style="width:72px; height:72px; min-width:72px; min-height:72px; max-width:72px; max-height:72px; border-radius:999px; object-fit:cover; flex-shrink:0; border:2px solid rgba(26,26,26,0.1);" />
               </ng-container>
               <ng-template #initialsAvatar>
@@ -80,12 +80,12 @@
                 referrerpolicy="no-referrer-when-downgrade">
               </iframe>
               <a [href]="'https://www.google.com/maps/dir/?api=1&destination=' + barber()!.latitude + ',' + barber()!.longitude + '&travelmode=driving'"
-                target="_blank"
+                target="_blank" rel="noopener noreferrer"
                 style="display:flex; align-items:center; justify-content:center; gap:8px; margin-top:10px; background:#1A1A1A; color:#FAFAF7; border-radius:12px; padding:0.75rem 1rem; font-weight:700; font-size:0.95rem; text-decoration:none;">
                 🗺️ {{ langService.isArabic() ? 'الاتجاهات عبر Google Maps' : 'Itinéraire Google Maps' }}
               </a>
               <a [href]="'https://maps.apple.com/?daddr=' + barber()!.latitude + ',' + barber()!.longitude + '&dirflg=d'"
-                target="_blank"
+                target="_blank" rel="noopener noreferrer"
                 style="display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; background:#f5f5f5; color:#1A1A1A; border-radius:12px; padding:0.75rem 1rem; font-weight:700; font-size:0.95rem; text-decoration:none; border:1px solid #e5e5e5;">
                 🍎 {{ langService.isArabic() ? 'الاتجاهات عبر Apple Maps' : 'Itinéraire Apple Maps' }}
               </a>
@@ -97,7 +97,7 @@
               <div class="photos-grid">
                 <div *ngFor="let photo of photos()" class="photo-thumb"
                   (click)="openLightbox(photo.imageUrl)">
-                  <img [src]="photo.imageUrl" [alt]="photo.caption || 'Photo'" />
+                  <img [src]="photo.imageUrl | media" [alt]="photo.caption || 'Photo'" />
                 </div>
               </div>
             </div>
@@ -113,7 +113,7 @@
               <div *ngFor="let review of reviews()"
                 style="background:rgba(26,26,26,0.04); border:1px solid rgba(26,26,26,0.06); border-radius:12px; padding:1rem; margin-bottom:0.75rem;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-                  <strong style="color:#1A1A1A;">{{ review.client.name }}</strong>
+                  <strong style="color:#1A1A1A;">{{ review.client?.name || langService.copy().deletedClient }}</strong>
                   <span style="font-size:0.95rem; color:#f59e0b; letter-spacing:1px;">{{ getStarDisplay(review.stars) }}</span>
                 </div>
                 <p *ngIf="review.comment" style="color:rgba(26,26,26,0.5); margin:0; font-size:0.95rem;">
@@ -239,6 +239,7 @@
                 </div>
               </div>
 
+              <p *ngIf="bookingError()" class="booking-error" role="alert">{{ bookingError() }}</p>
               <button pButton type="button" class="confirm-btn"
                 [label]="isBooking() ? '...' : langService.t().confirmReservation"
                 [disabled]="!selectedDay() || !selectedSlot() || isBooking()"

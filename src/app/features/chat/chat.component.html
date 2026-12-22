@@ -49,12 +49,14 @@
   </div>
 
   <!-- INPUT -->
+  <p *ngIf="sendError()" class="send-error" role="alert">{{ sendError() }}</p>
   <div class="chat-input-bar">
     <textarea
       [(ngModel)]="newMessage"
       [placeholder]="langService.t().writeMessage"
       rows="1"
       (keydown)="onKeyPress($event)"
+      maxlength="1000"
       [disabled]="isSending()"
       class="message-input">
     </textarea>

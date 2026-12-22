@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  max-width: 1200px;
+  max-width: 1320px;
   margin: 0 auto;
   padding: 0 1.5rem;
   height: 64px;
@@ -45,10 +45,11 @@
 .nav-center {
   display: flex;
   align-items: center;
-  gap: 2rem;
+  gap: clamp(0.8rem, 1.6vw, 2rem);
 }
 
 .nav-center a {
+  white-space: nowrap;
   text-decoration: none;
   color: #171717;
   font-family: var(--font-body, 'Inter', sans-serif);

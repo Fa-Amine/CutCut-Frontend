@@ -1,0 +1,216 @@
+  <main class="page">
+    <header class="top">
+      <span class="eyebrow">{{ 'CUTCUT · PROFESSIONNEL DE BEAUTÉ' | tr }}</span>
+      <h1>{{ 'Demandes à domicile' | tr }}</h1>
+      <p>
+        
+        {{ 'Découvre les demandes autour de toi et propose ton prix. Le client choisit ensuite son professionnel de beauté.' | tr }}
+      </p>
+    </header>
+
+    <app-barber-assigned-jobs
+      *ngIf="homeAuthorized"
+      [active]="homeJobsVisible"
+    ></app-barber-assigned-jobs>
+
+
+    <ng-container *ngIf="homeAuthorized">
+    <section class="search-panel" [attr.aria-label]="'Recherche de demandes' | tr">
+      <div class="location-row">
+        <div>
+          <strong>{{ 'Autour de ma position' | tr }}</strong>
+          <p>
+            {{ (hasPosition ? 'Position obtenue sur cet appareil' : 'Autorise la localisation pour rechercher') | tr }}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="busy"
+          (click)="useMyLocation()"
+        >
+          {{ (locating ? 'Localisation…' : 'Me localiser') | tr }}
+        </button>
+      </div>
+
+      <label for="jobs-radius">
+        
+        {{ 'Rayon de recherche' | tr }}
+        <strong>{{ radiusKm }} km</strong>
+      </label>
+
+      <input
+        id="jobs-radius"
+        type="range"
+        min="1"
+        max="30"
+        step="1"
+        [(ngModel)]="radiusKm"
+        [disabled]="busy"
+      />
+
+      <div class="range-labels">
+        <span>{{ '1 km' | tr }}</span>
+        <span>{{ '30 km' | tr }}</span>
+      </div>
+
+      <button
+        type="button"
+        class="primary search-button"
+        [disabled]="busy"
+        (click)="search()"
+      >
+        {{ (loading ? 'Recherche…' : 'Rechercher les demandes') | tr }}
+      </button>
+    </section>
+
+    <p class="message error" *ngIf="error" role="alert">
+      {{ error | tr }}
+    </p>
+
+    <p class="message success" *ngIf="success" role="status">
+      {{ success | tr }}
+    </p>
+
+    <div class="empty" *ngIf="locating || loading" role="status">
+      <h2>{{ (locating ? 'Localisation en cours…' : 'Recherche en cours…') | tr }}</h2>
+      <p>{{ 'Merci de patienter.' | tr }}</p>
+    </div>
+
+    <ng-container *ngIf="!loading && !locating">
+      <div class="results-head" *ngIf="hasPosition && !error">
+        <h2>{{ 'Demandes disponibles' | tr }}</h2>
+        <span>{{ totalElements }}</span>
+      </div>
+
+      <div
+        class="empty"
+        *ngIf="hasPosition && !error && orders.length === 0"
+      >
+        <div class="empty-icon" aria-hidden="true">⌂</div>
+        <h2>{{ 'Aucune demande trouvée' | tr }}</h2>
+        <p>
+          
+          {{ 'Élargis ton rayon ou réessaie plus tard.' | tr }}
+        </p>
+      </div>
+
+      <article
+        class="card"
+        *ngFor="let order of orders; trackBy: trackOrder"
+      >
+        <div class="card-head">
+          <span class="request-id">{{ 'Demande #' | tr }}{{ order.id }}</span>
+          <span class="distance">{{ distance(order.distanceKm) }} km</span>
+        </div>
+
+        <h2>{{ order.serviceDescription }}</h2>
+
+        <div class="schedule">
+          <span>{{ 'Horaire souhaité · Maroc' | tr }}</span>
+          <strong>{{ requestedTime(order) }}</strong>
+        </div>
+
+        <div class="budget">
+          <span>{{ 'Budget proposé' | tr }}</span>
+          <strong>
+            {{ money(order.proposedPrice) }}
+            <small>MAD</small>
+          </strong>
+        </div>
+
+        <p
+          class="sent"
+          *ngIf="sentPrice(order.id) !== undefined"
+        >
+          {{ 'Ta proposition :' | tr }}
+          {{ money(sentPrice(order.id) || 0) }} {{ 'MAD. En attente du choix du client.' | tr }}
+        </p>
+
+        <div class="actions">
+          <button
+            type="button"
+            class="secondary"
+            [disabled]="busy"
+            (click)="openCounter(order)"
+          >
+            {{ (sentPrice(order.id) !== undefined ? 'Modifier mon prix' : 'Autre prix') | tr }}
+          </button>
+
+          <button
+            type="button"
+            class="primary"
+            [disabled]="busy"
+            (click)="sendOffer(order, order.proposedPrice)"
+          >
+            {{ (sendingId === order.id ? 'Envoi…' : 'Proposer {price} MAD') | tr:{ price: money(order.proposedPrice) } }}
+          </button>
+        </div>
+
+        <div class="counter" *ngIf="counterId === order.id">
+          <label [for]="'price-' + order.id">{{ 'Ton prix en MAD' | tr }}</label>
+
+          <input
+            [id]="'price-' + order.id"
+            type="text"
+            inputmode="decimal"
+            maxlength="11"
+            [placeholder]="'Exemple : 120' | tr"
+            [(ngModel)]="counterPrice"
+            [disabled]="busy"
+          />
+
+          <div class="actions">
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="busy"
+              (click)="closeCounter()"
+            >
+              
+              {{ 'Fermer' | tr }}
+            </button>
+
+            <button
+              type="button"
+              class="primary"
+              [disabled]="busy || !counterPrice.trim()"
+              (click)="submitCounter(order)"
+            >
+              {{ (sendingId === order.id ? 'Envoi…' : 'Envoyer mon prix') | tr }}
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <nav
+        class="pagination"
+        [attr.aria-label]="'Pages des demandes' | tr"
+        *ngIf="totalPages > 1"
+      >
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="busy || page === 0"
+          (click)="loadPage(page - 1)"
+        >
+          
+          {{ 'Précédent' | tr }}
+        </button>
+
+        <span>{{ page + 1 }} / {{ totalPages }}</span>
+
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="busy || page + 1 >= totalPages"
+          (click)="loadPage(page + 1)"
+        >
+          
+          {{ 'Suivant' | tr }}
+        </button>
+      </nav>
+    </ng-container>
+      </ng-container>
+  </main>

@@ -1,63 +1,51 @@
 import { Routes } from '@angular/router';
 import { LayoutComponent } from './core/layout/layout/layout.component';
 import { HomeComponent } from './features/home/home/home.component';
-import { NotFoundComponent } from './features/not-found/not-found/not-found.component';
-import { LoginComponent } from './features/auth/login/login.component';
-import { RegisterComponent } from './features/auth/register/register.component';
-import { ForgotPasswordComponent } from './features/auth/forgot-password/forgot-password.component';
-import { BarberListComponent } from './features/barbers/barber-list/barber-list.component';
-import { BarberDetailsComponent } from './features/barbers/barber-details/barber-details.component';
-import { MyBookingsComponent } from './features/bookings/my-bookings/my-bookings.component';
-import { ProfileComponent } from './features/profile/profile/profile.component';
-import { DashboardComponent } from './features/barber/dashboard/dashboard.component';
-import { BarberProfileComponent } from './features/barber/barber-profile/barber-profile.component';
-import { AvailabilityComponent } from './features/barber/availability/availability.component';
-import { BarberBookingsComponent } from './features/barber/barber-bookings/barber-bookings.component';
 import { authGuard } from './core/guards/auth.guard';
 import { clientGuard } from './core/guards/client.guard';
 import { barberGuard } from './core/guards/barber.guard';
 import { guestGuard } from './core/guards/guest.guard';
-import { DashboardComponent as AdminDashboardComponent } from './features/admin/dashboard/dashboard.component';
 import { adminGuard } from './core/guards/admin.guard';
-import { AboutComponent } from './features/about/about.component';
-import { ChatComponent } from './features/chat/chat.component';
-import { BarberMessagesComponent } from './features/barber/barber-messages/barber-messages.component';
+import { independentGuard, professionalEntryGuard, professionalSpaceGuard } from './core/guards/professional-access.guard';
+
+const team = () => import('./features/team/team.component').then(m => m.TeamComponent);
+/** Pages d'un professionnel indépendant : directeurs et employés sont renvoyés vers leur espace. */
+const independent = [barberGuard, independentGuard];
 
 export const routes: Routes = [
+  // Fiche publique et espaces d'un centre : mise en page propre, sans la navigation du site.
+  { path: 'centres/:id', loadComponent: () => import('./features/team/centre-public.component').then(m => m.CentrePublicComponent) },
+  { path: 'establishment/dashboard', canActivate: [professionalSpaceGuard], data: { professionalType: 'DIRECTOR' }, loadComponent: team },
+  { path: 'employee/dashboard', canActivate: [professionalSpaceGuard], data: { professionalType: 'EMPLOYEE' }, loadComponent: team },
+  { path: 'establishment/setup', canActivate: independent, loadComponent: team },
+  { path: 'team', loadComponent: team },
+  {
+    path: 'espace-pro', canActivate: [professionalEntryGuard],
+    loadComponent: () => import('./features/professional-access/professional-access.component').then(m => m.ProfessionalAccessComponent),
+  },
   {
     path: '',
     component: LayoutComponent,
     children: [
       { path: '', component: HomeComponent },
-{
-  path: 'home-service',
-  loadComponent: () =>
-    import('./features/home-service/home-service.component')
-      .then((module) => module.HomeServiceComponent),
-},
-      { path: 'barbers', component: BarberListComponent },
-      { path: 'barbers/:id', component: BarberDetailsComponent },
-      { path: 'bookings', component: MyBookingsComponent, canActivate: [clientGuard] },
-      { path: 'profile', component: ProfileComponent, canActivate: [authGuard] },
-      { path: 'barber/dashboard', component: DashboardComponent, canActivate: [barberGuard] },
-      { path: 'barber/profile', component: BarberProfileComponent, canActivate: [barberGuard] },
-      {
-        path: 'barber/home-service',
-        canActivate: [barberGuard],
-        loadComponent: () => import('./features/barber/home-service/barber-home-service.component')
-          .then(module => module.BarberHomeServiceComponent),
-      },
-      { path: 'barber/availability', component: AvailabilityComponent, canActivate: [barberGuard] },
-      { path: 'barber/bookings', component: BarberBookingsComponent, canActivate: [barberGuard] },
-      { path: 'barber/messages', component: BarberMessagesComponent, canActivate: [barberGuard] },
-      { path: 'chat/:id', component: ChatComponent, canActivate: [authGuard] },
-      { path: 'login', component: LoginComponent, canActivate: [guestGuard] },
-      { path: 'register', component: RegisterComponent, canActivate: [guestGuard] },
-      // ✅ Mot de passe oublié
-      { path: 'forgot-password', component: ForgotPasswordComponent, canActivate: [guestGuard] },
-      { path: 'admin/dashboard', component: AdminDashboardComponent, canActivate: [adminGuard] },
-      { path: 'about', component: AboutComponent },
+      { path: 'home-service', loadComponent: () => import('./features/home-service/home-service.component').then(m => m.HomeServiceComponent) },
+      { path: 'barbers', loadComponent: () => import('./features/barbers/barber-list/barber-list.component').then(m => m.BarberListComponent) },
+      { path: 'barbers/:id', loadComponent: () => import('./features/barbers/barber-details/barber-details.component').then(m => m.BarberDetailsComponent) },
+      { path: 'bookings', canActivate: [clientGuard], loadComponent: () => import('./features/bookings/my-bookings/my-bookings.component').then(m => m.MyBookingsComponent) },
+      { path: 'profile', canActivate: [clientGuard], loadComponent: () => import('./features/profile/profile/profile.component').then(m => m.ProfileComponent) },
+      { path: 'barber/dashboard', canActivate: independent, loadComponent: () => import('./features/barber/dashboard/dashboard.component').then(m => m.DashboardComponent) },
+      { path: 'barber/profile', canActivate: independent, loadComponent: () => import('./features/barber/barber-profile/barber-profile.component').then(m => m.BarberProfileComponent) },
+      { path: 'barber/home-service', canActivate: independent, loadComponent: () => import('./features/barber/home-service/barber-home-service.component').then(m => m.BarberHomeServiceComponent) },
+      { path: 'barber/availability', canActivate: independent, loadComponent: () => import('./features/barber/availability/availability.component').then(m => m.AvailabilityComponent) },
+      { path: 'barber/bookings', canActivate: independent, loadComponent: () => import('./features/barber/barber-bookings/barber-bookings.component').then(m => m.BarberBookingsComponent) },
+      { path: 'barber/messages', canActivate: [barberGuard], loadComponent: () => import('./features/barber/barber-messages/barber-messages.component').then(m => m.BarberMessagesComponent) },
+      { path: 'chat/:id', canActivate: [authGuard], loadComponent: () => import('./features/chat/chat.component').then(m => m.ChatComponent) },
+      { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login/login.component').then(m => m.LoginComponent) },
+      { path: 'register', canActivate: [guestGuard], loadComponent: () => import('./features/auth/register/register.component').then(m => m.RegisterComponent) },
+      { path: 'forgot-password', canActivate: [guestGuard], loadComponent: () => import('./features/auth/forgot-password/forgot-password.component').then(m => m.ForgotPasswordComponent) },
+      { path: 'admin/dashboard', canActivate: [adminGuard], loadComponent: () => import('./features/admin/dashboard/dashboard.component').then(m => m.DashboardComponent) },
+      { path: 'about', loadComponent: () => import('./features/about/about.component').then(m => m.AboutComponent) },
     ]
   },
-  { path: '**', component: NotFoundComponent }
+  { path: '**', loadComponent: () => import('./features/not-found/not-found/not-found.component').then(m => m.NotFoundComponent) }
 ];

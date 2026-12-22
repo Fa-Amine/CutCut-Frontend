@@ -35,6 +35,11 @@
         💇‍♀️ {{ langService.t().femaleBarbers }}
       </button>
     </div>
+    <div class="category-filter" role="group" [attr.aria-label]="langService.isArabic() ? 'نوع المؤسسة' : 'Type d’établissement'">
+      <button [class.active]="selectedType() === 'ALL'" (click)="selectedType.set('ALL')">{{ langService.isArabic() ? 'الكل' : 'Tous' }}</button>
+      <button [class.active]="selectedType() === 'CENTRE'" (click)="selectedType.set('CENTRE')">{{ langService.isArabic() ? 'مراكز التجميل' : 'Centres' }}</button>
+      <button [class.active]="selectedType() === 'INDEPENDENT'" (click)="selectedType.set('INDEPENDENT')">{{ langService.isArabic() ? 'المستقلون' : 'Indépendants' }}</button>
+    </div>
 
     <div class="filters-card">
       <div class="filters-grid">
@@ -94,13 +99,14 @@
           <div class="barber-card-top">
             <div class="barber-ident">
               <ng-container *ngIf="barber.photoUrl; else initialsAvatar">
-                <img [src]="barber.photoUrl" [alt]="barber.name" class="barber-photo" />
+                <img [src]="barber.photoUrl | media" [alt]="barber.name" class="barber-photo" />
               </ng-container>
               <ng-template #initialsAvatar>
                 <p-avatar [label]="getInitials(barber.name)" shape="circle" size="xlarge"></p-avatar>
               </ng-template>
               <div>
                 <h3>{{ barber.name }}</h3>
+                <span *ngIf="isCentre(barber)" class="centre-badge">{{ typeLabel(barber) }}<ng-container *ngIf="barber.teamSize"> · {{ barber.teamSize + 1 }} {{ langService.isArabic() ? 'مهنيين' : 'professionnels' }}</ng-container></span>
                 <p>{{ barber.shopName || 'CutCut' }}</p>
                 <div *ngIf="barber.averageRating" class="star-rating">
                   <span class="stars">{{ getStarDisplay(barber.averageRating) }}</span>
@@ -130,9 +136,9 @@
 
           <div class="barber-actions">
             <button pButton type="button" [label]="langService.t().bookAction"
-              icon="pi pi-calendar-plus" [routerLink]="['/barbers', barber.id]"></button>
+              icon="pi pi-calendar-plus" [routerLink]="publicPath(barber)"></button>
             <button pButton type="button" [label]="langService.t().viewProfile"
-              severity="secondary" [outlined]="true" [routerLink]="['/barbers', barber.id]"></button>
+              severity="secondary" [outlined]="true" [routerLink]="publicPath(barber)"></button>
           </div>
         </div>
       </div>

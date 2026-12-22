@@ -12,3 +12,8 @@ export function validHomeApplication(data: Partial<HomeApplication>): data is Ho
     !!data.experienceDescription?.trim() && data.experienceDescription.trim().length <= 2000 &&
     HOME_FILE_FIELDS.every(field => !!data[field] && !homePhotoError(data[field]!));
 }
+
+export function hasHomePosition(latitude: unknown, longitude: unknown): boolean {
+  return typeof latitude === 'number' && Number.isFinite(latitude) && Math.abs(latitude) <= 90 &&
+    typeof longitude === 'number' && Number.isFinite(longitude) && Math.abs(longitude) <= 180;
+}

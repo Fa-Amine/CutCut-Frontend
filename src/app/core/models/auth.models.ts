@@ -33,6 +33,13 @@ export interface RegisterBarberRequest {
   services?: OnboardingService[];
 }
 
+export type EstablishmentActivity = 'COIFFURE' | 'ESTHETIQUE' | 'ONGLERIE' | 'SPA' | 'MULTI';
+
+export interface RegisterEstablishmentRequest extends RegisterBarberRequest {
+  establishmentName: string;
+  activity: EstablishmentActivity;
+}
+
 export interface AuthResponse {
   homeServiceToken?: string;
   id: number;

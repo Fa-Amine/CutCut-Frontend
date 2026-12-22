@@ -8,10 +8,11 @@ import { MessageModule } from 'primeng/message';
 import { LanguageService } from '../../../core/services/language.service';
 import { BookingService } from '../../../core/services/booking.service';
 import { SessionService } from '../../../core/services/session.service';
-import { BookingResponse } from '../../../core/models/booking.models';
+import { ClientBooking } from '../../../core/models/booking.models';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { MediaPipe } from '../../../shared/media.pipe';
 import { ReviewService } from '../../../core/services/review.service';
 
 type UiBookingStatus = 'PENDING' | 'CONFIRMED' | 'AWAITING' | 'COMPLETED' | 'CANCELLED';
@@ -23,7 +24,7 @@ type FilterType = 'ALL' | 'PENDING' | 'CONFIRMED' | 'AWAITING' | 'COMPLETED' | '
   imports: [
     CommonModule, FormsModule, ButtonModule, TagModule,
     AvatarModule, MessageModule, LoadingSpinnerComponent,
-    ErrorAlertComponent, EmptyStateComponent
+    ErrorAlertComponent, EmptyStateComponent, MediaPipe
   ],
   templateUrl: './my-bookings.component.html',
   styleUrl: './my-bookings.component.css'
@@ -37,7 +38,7 @@ export class MyBookingsComponent {
   isLoading = signal(true);
   errorMessage = signal('');
   successMessage = signal('');
-  bookings = signal<BookingResponse[]>([]);
+  bookings = signal<ClientBooking[]>([]);
   activeFilter = signal<FilterType>('ALL');
 
   reviewingBookingId = signal<number | null>(null);
@@ -139,14 +140,7 @@ export class MyBookingsComponent {
   cancelReview() { this.reviewingBookingId.set(null); }
 
   submitReview(bookingId: number) {
-    const clientId = this.sessionService.userId();
-    if (!clientId) return;
-    const booking = this.bookings().find(b => b.id === bookingId);
-    const barberId = booking?.barber?.id;
-    if (!barberId) return;
-    this.reviewService.addReview(
-      barberId, clientId, this.reviewStars(), this.reviewComment(), bookingId
-    ).subscribe({
+    this.reviewService.addReview(bookingId, this.reviewStars(), this.reviewComment().trim()).subscribe({
       next: () => {
         this.reviewedBookings.update(s => new Set([...s, bookingId]));
         this.reviewingBookingId.set(null);
@@ -159,19 +153,21 @@ export class MyBookingsComponent {
     });
   }
 
-  getStatusLabel(booking: BookingResponse): string {
+  getStatusLabel(booking: ClientBooking): string {
     const mapped = this.mapStatus(booking);
     switch (mapped) {
       case 'PENDING': return this.langService.isArabic() ? 'قيد الانتظار' : 'En attente';
       case 'CONFIRMED': return this.langService.isArabic() ? 'مؤكد' : 'Confirmee';
-      case 'AWAITING': return this.langService.isArabic() ? 'في انتظار الموعد' : 'En attente du RDV';
+      case 'AWAITING':
+        if (new Date(booking.slot.startTime).getTime() <= Date.now()) return this.langService.isArabic() ? 'في انتظار إنهاء المهني' : 'À clôturer par le professionnel';
+        return this.langService.isArabic() ? 'في انتظار الموعد' : 'En attente du RDV';
       case 'COMPLETED': return this.langService.isArabic() ? 'مكتمل' : 'Terminee';
       case 'CANCELLED': return this.langService.isArabic() ? 'ملغى' : 'Annulee';
       default: return '';
     }
   }
 
-  getStatusSeverity(booking: BookingResponse): 'success' | 'warn' | 'danger' | 'contrast' | 'info' {
+  getStatusSeverity(booking: ClientBooking): 'success' | 'warn' | 'danger' | 'contrast' | 'info' {
     const mapped = this.mapStatus(booking);
     switch (mapped) {
       case 'PENDING': return 'warn';
@@ -197,22 +193,23 @@ export class MyBookingsComponent {
     });
   }
 
+  barberName(booking: ClientBooking): string {
+    return booking.barber?.name ?? this.langService.tr('Professionnel supprimé');
+  }
+
   getInitials(name: string): string {
     return name.split(' ').filter(Boolean).slice(0, 2)
       .map((part) => part[0]?.toUpperCase() ?? '').join('');
   }
 
-  mapStatus(booking: BookingResponse): UiBookingStatus {
+  mapStatus(booking: ClientBooking): UiBookingStatus {
     const status = booking.status;
-    const slotTime = new Date(booking.slot.startTime).getTime();
-    const now = Date.now();
-
     switch (status) {
       case 'PENDING': return 'PENDING';
       case 'CONFIRMED':
       case 'ACCEPTED':
-        if (slotTime > now) return 'AWAITING';
-        return 'COMPLETED';
+        // Terminée seulement quand le professionnel la clôture : l'avis n'est accepté qu'à ce moment.
+        return 'AWAITING';
       case 'COMPLETED': return 'COMPLETED';
       case 'REJECTED':
       case 'CANCELLED':

@@ -7,19 +7,18 @@ import { HomeDocumentViewerComponent } from '../../../shared/components/home-pri
 import { HomeAccess, HomeApplication, PrivateHomeService, privateHomeError } from '../../../core/services/private-home-service.service';
 import { HomeFileField, homePhotoError, validHomeApplication } from './home-application.utils';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { from, of } from 'rxjs';
-import { catchError, finalize, map, mergeMap, switchMap, toArray } from 'rxjs/operators';
+import { finalize } from 'rxjs';
 import { SessionService } from '../../../core/services/session.service';
 import { LanguageService } from '../../../core/services/language.service';
 import { BarberService } from '../../../core/services/barber.service';
-import { ChatService } from '../../../core/services/chat.service';
 import { BarberDetails } from '../../../core/models/barber.models';
-import { hasHomePosition, homeInboxRequests, HomeInboxRequest } from './home-request-inbox.utils';
+import { hasHomePosition } from './home-application.utils';
+import { BarberHomeJobsComponent } from './barber-home-jobs.component';
 
 @Component({
   selector: 'app-barber-home-service',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, HomePrivateAuthComponent, HomeDocumentViewerComponent],
+  imports: [CommonModule, RouterLink, FormsModule, HomePrivateAuthComponent, HomeDocumentViewerComponent, BarberHomeJobsComponent],
   templateUrl: './barber-home-service.component.html',
   styleUrl: './barber-home-service.component.css',
 })
@@ -28,7 +27,6 @@ export class BarberHomeServiceComponent implements OnInit, OnDestroy {
   readonly lang = inject(LanguageService);
   private readonly barbers = inject(BarberService);
   readonly privateApi = inject(PrivateHomeService);
-  private readonly chat = inject(ChatService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly profile = signal<BarberDetails | null>(null);
@@ -76,15 +74,9 @@ export class BarberHomeServiceComponent implements OnInit, OnDestroy {
   readonly loadingStatus = signal(false);
   readonly profileError = signal('');
   readonly applicationError = signal('');
-  readonly requests = signal<HomeInboxRequest[]>([]);
-  readonly loadingRequests = signal(false);
-  readonly inboxError = signal('');
-  readonly failedConversations = signal(0);
-  readonly updatedAt = signal<Date | null>(null);
   readonly enabled = computed(() => this.access()?.homeServiceEnabled === true);
   readonly positioned = computed(() => hasHomePosition(this.profile()?.latitude, this.profile()?.longitude));
   readonly status = computed(() => (this.application()?.status || '').toUpperCase());
-  readonly unread = computed(() => this.requests().filter(item => !item.read).length);
 
   constructor() {
     effect(() => {
@@ -95,10 +87,6 @@ export class BarberHomeServiceComponent implements OnInit, OnDestroy {
           this.draft = {city: '', experienceDescription: ''};
           this.fileErrors = {};
           this.submitSuccess.set('');
-          this.requests.set([]);
-          this.updatedAt.set(null);
-          this.inboxError.set('');
-          this.failedConversations.set(0);
         }
       });
     });
@@ -123,53 +111,12 @@ export class BarberHomeServiceComponent implements OnInit, OnDestroy {
     ).subscribe({
       next: access => {
         this.access.set(access);
-        if (this.enabled()) this.loadRequests();
-        else {
-          this.requests.set([]); this.updatedAt.set(null);
-          this.inboxError.set(''); this.failedConversations.set(0);
-        }
       },
       error: error => { this.access.set(null); this.applicationError.set(privateHomeError(error)); },
     });
     this.barbers.getBarberById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: profile => this.profile.set(profile),
       error: () => this.profileError.set(this.tr('Impossible de vérifier ta position enregistrée.', 'تعذر التحقق من موقعك المحفوظ.')),
-    });
-  }
-
-  loadRequests(): void {
-    const id = this.session.userId();
-    if (!id || !this.session.isBarber() || !this.privateApi.ready() || !this.enabled() || this.loadingRequests()) return;
-    this.loadingRequests.set(true);
-    this.inboxError.set('');
-    this.failedConversations.set(0);
-    this.chat.getPartners(id).pipe(
-      switchMap(partners => {
-        const ids = [...new Set((Array.isArray(partners) ? partners : [])
-          .map(partner => partner.id as number)
-          .filter(partnerId => Number.isSafeInteger(partnerId) && partnerId > 0 && partnerId !== id))];
-        return from(ids).pipe(
-          mergeMap(partnerId => this.chat.getConversation(id, partnerId).pipe(
-            map(messages => ({ requests: homeInboxRequests(Array.isArray(messages) ? messages : [], id), failed: false })),
-            catchError(() => of({ requests: [] as HomeInboxRequest[], failed: true })),
-          ), 4),
-          toArray(),
-        );
-      }),
-      takeUntilDestroyed(this.destroyRef),
-      finalize(() => this.loadingRequests.set(false)),
-    ).subscribe({
-      next: batches => {
-        if (this.session.userId() !== id || !this.privateApi.ready() || !this.enabled()) return;
-        const unique = new Map(batches.flatMap(batch => batch.requests).map(item => [item.id, item]));
-        this.requests.set([...unique.values()].sort((a, b) => (Date.parse(b.sentAt) || 0) - (Date.parse(a.sentAt) || 0) || b.id - a.id));
-        this.failedConversations.set(batches.filter(batch => batch.failed).length);
-        this.updatedAt.set(new Date());
-      },
-      error: () => {
-        if (this.session.userId() === id && this.privateApi.ready() && this.enabled())
-          this.inboxError.set(this.tr('Impossible de charger les demandes. La liste affichée peut être ancienne.', 'تعذر تحميل الطلبات. قد تكون القائمة المعروضة قديمة.'));
-      },
     });
   }
 }

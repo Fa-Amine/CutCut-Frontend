@@ -1,4 +1,6 @@
 import { Injectable, signal, computed, effect } from '@angular/core';
+import { PHRASES } from './phrases';
+import { REPORT_COPY } from './report-copy';
 
 export type AppLanguage = 'fr' | 'ar';
 
@@ -777,6 +779,18 @@ export class LanguageService {
   } as const;
 
   t = computed(() => this.translations[this.currentLanguage()]);
+
+  /** Messages communs avec l'application mobile. */
+  readonly copy = computed(() => REPORT_COPY[this.currentLanguage()]);
+  readonly locale = computed(() => this.isArabic() ? 'ar-MA' : 'fr-MA');
+
+  /** Traduit un texte français ; sans traduction connue, le français est affiché plutôt qu'une clé. */
+  readonly tr = (text: string, params?: Record<string, string | number>): string => {
+    const translated = this.isArabic() ? PHRASES[text]?.ar ?? text : text;
+    return params
+      ? translated.replace(/\{(\w+)\}/g, (match, name: string) => String(params[name] ?? match))
+      : translated;
+  };
 
   constructor() {
     const saved = localStorage.getItem('app_lang') as AppLanguage | null;

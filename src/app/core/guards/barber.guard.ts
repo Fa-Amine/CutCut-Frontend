@@ -2,7 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { SessionService } from '../services/session.service';
 
-export const barberGuard: CanActivateFn = () => {
+export const barberGuard: CanActivateFn = (_route, state) => {
   const sessionService = inject(SessionService);
   const router = inject(Router);
 
@@ -14,5 +14,5 @@ export const barberGuard: CanActivateFn = () => {
     return router.createUrlTree(['/']);
   }
 
-  return router.createUrlTree(['/login']);
+  return router.createUrlTree(['/login'], { queryParams: { redirect: state.url } });
 };

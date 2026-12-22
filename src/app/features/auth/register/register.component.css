@@ -302,3 +302,9 @@ html[dir='rtl'] .auth-footer { text-align: right; }
     width: 100% !important;
   }
 }
+.business-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.business-mode button { display: grid; gap: 4px; padding: 0.9rem 1rem; text-align: start; border: 1.5px solid #d4d4d4; border-radius: 14px; background: #fff; color: #171717; font: inherit; cursor: pointer; }
+.business-mode button.active { border-color: #171717; box-shadow: inset 0 0 0 1px #171717; }
+.business-mode span { font-size: 0.8rem; color: #525252; }
+.activity-select { width: 100%; min-height: 48px; padding: 0 0.9rem; border: 1px solid #d4d4d4; border-radius: 10px; background: #fff; font: inherit; }
+.legal-note { font-size: 0.82rem; color: #525252; }

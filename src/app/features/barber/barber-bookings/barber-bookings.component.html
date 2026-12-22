@@ -42,15 +42,10 @@
 
         <div class="booking-main">
           <div class="booking-ident">
-            <ng-container *ngIf="booking.client?.name; else noClientAvatar">
-              <p-avatar [label]="getInitials(booking.client.name)" shape="circle" size="xlarge"></p-avatar>
-            </ng-container>
-            <ng-template #noClientAvatar>
-              <p-avatar label="C" shape="circle" size="xlarge"></p-avatar>
-            </ng-template>
+            <p-avatar [label]="getInitials(clientName(booking))" shape="circle" size="xlarge"></p-avatar>
 
             <div>
-              <h3>{{ booking.client.name }}</h3>
+              <h3>{{ clientName(booking) }}</h3>
               <!-- Services sélectionnés -->
               <div *ngIf="booking.services && booking.services.length > 0"
                 style="display:flex; flex-direction:column; gap:2px; margin:4px 0;">
@@ -65,10 +60,10 @@
               <strong style="font-size:0.85rem; color:#16a34a;">
                 Total : {{ booking.servicePrice }} DH
               </strong>
-              <a *ngIf="booking.client.phone"
-                [href]="'tel:' + booking.client.phone"
+              <a *ngIf="booking.client?.phone"
+                [href]="'tel:' + booking.client?.phone"
                 style="display:block; color:#171717; font-size:0.85rem; font-weight:600; text-decoration:none; margin-top:4px;">
-                📞 {{ booking.client.phone }}
+                📞 {{ booking.client?.phone }}
               </a>
             </div>
           </div>
