@@ -3,6 +3,8 @@ export interface CreateBookingRequest {
   barberId: number;
   slotId: number;
   serviceIds?: number[];
+  /** Cadeau de fidélité utilisé. */
+  giftId?: number;
 }
 
 export interface CancelBookingRequest {
@@ -62,6 +64,7 @@ export interface ClientBooking {
   slot: BookingSlot;
   services: BookingServiceSummary[];
   barber: BookingBarber | null;
+  loyaltyGift?: string | null;
 }
 
 export interface ProfessionalBooking {
@@ -74,6 +77,7 @@ export interface ProfessionalBooking {
   slot: BookingSlot;
   services: BookingServiceSummary[];
   client: BookingClient | null;
+  loyaltyGift?: string | null;
 }
 
 /** Prestation du catalogue d'un professionnel. */

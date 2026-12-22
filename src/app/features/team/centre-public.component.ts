@@ -1,3 +1,4 @@
+import { ChosenGift, LoyaltyGiftComponent } from '../../shared/loyalty/loyalty-gift.component';
 import { TrPipe } from '../../shared/tr.pipe';
 import { Component, inject, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -10,7 +11,7 @@ import { SessionService } from '../../core/services/session.service';
 import { BookingService } from '../../core/services/booking.service';
 import { LanguageService } from '../../core/services/language.service';
 import { BookingAuthFailure } from '../../core/services/booking-auth-failure';
-@Component({ selector: 'app-centre-public', standalone: true, imports: [CommonModule, FormsModule, RouterLink, TeamIconComponent, TrPipe], templateUrl: './centre-public.component.html', styleUrls: ['./centre-public.component.css', './centre-public-providers.css', './centre-public-booking.css', './centre-public-mobile.css', './centre-reservation-feedback.css'] })
+@Component({ selector: 'app-centre-public', standalone: true, imports: [CommonModule, FormsModule, RouterLink, TeamIconComponent, LoyaltyGiftComponent, TrPipe], templateUrl: './centre-public.component.html', styleUrls: ['./centre-public.component.css', './centre-public-providers.css', './centre-public-booking.css', './centre-public-mobile.css', './centre-reservation-feedback.css'] })
 export class CentrePublicComponent implements OnInit, OnDestroy {
   private readonly lang = inject(LanguageService);
     readonly api = inject(TeamService);
@@ -25,6 +26,11 @@ export class CentrePublicComponent implements OnInit, OnDestroy {
     providerId = 0;
     serviceIds: number[] = [];
     slotId = 0;
+    gift: ChosenGift | null = null;
+    giftRefresh = 0;
+    private readonly noServices: PublicProfessional['services'] = [];
+    get giftServices() { return this.selected?.services ?? this.noServices; }
+    useGift(gift: ChosenGift | null) { this.gift = gift; if (gift && !this.serviceIds.includes(gift.serviceId)) this.serviceIds = [...this.serviceIds, gift.serviceId]; }
     day = '';
     loading = false;
     busy = false;
@@ -65,15 +71,15 @@ export class CentrePublicComponent implements OnInit, OnDestroy {
     get days() { return [...new Set((this.selected?.slots || []).map(slot => slot.startTime.slice(0, 10)))].sort(); }
     get slots() { return (this.selected?.slots || []).filter(slot => slot.startTime.slice(0, 10) === this.day); }
     get slot(): PublicSlot | null { return this.selected?.slots.find(slot => slot.id === this.slotId) || null; }
-    get total() { return (this.selected?.services || []).filter(s => this.serviceIds.includes(s.id)).reduce((total, s) => total + Number(s.price), 0); }
+    get total() { return (this.selected?.services || []).filter(s => this.serviceIds.includes(s.id)).reduce((total, s) => total + Number(s.price), 0) - (this.gift?.discount ?? 0); }
     get canSubmit() { return Boolean(this.selected && this.slot && this.serviceIds.length && !this.busy && !this.loading && !this.bookingNotice && !this.bookingUncertain); }
     get professionalPreview() { return Boolean(this.session.user() && this.session.user()?.role !== 'CLIENT'); }
     get home() { return this.session.user()?.role === 'CLIENT' ? '/bookings' : this.session.user() ? '/espace-pro' : '/login'; }
     chooseProvider(id: number) { if (this.busy)
-        return; this.providerId = Number(id); this.day = ''; this.serviceIds = []; this.slotId = 0; this.message = ''; this.reconcile(); }
+        return; this.providerId = Number(id); this.gift = null; this.day = ''; this.serviceIds = []; this.slotId = 0; this.message = ''; this.reconcile(); }
     chooseDay(day: string) { this.day = day; this.slotId = 0; }
-    toggleService(id: number) { this.serviceIds = this.serviceIds.includes(id) ? this.serviceIds.filter(value => value !== id) : [...this.serviceIds, id]; }
-    reconcile() { const selected = this.selected; this.serviceIds = this.serviceIds.filter(id => selected?.services.some(s => s.id === id)); if (!this.days.includes(this.day))
+    toggleService(id: number) { this.serviceIds = this.serviceIds.includes(id) ? this.serviceIds.filter(value => value !== id) : [...this.serviceIds, id]; if (this.gift && !this.serviceIds.includes(this.gift.serviceId)) this.gift = null; }
+    reconcile() { const selected = this.selected; this.serviceIds = this.serviceIds.filter(id => selected?.services.some(s => s.id === id)); if (this.gift && !this.serviceIds.includes(this.gift.serviceId)) this.gift = null; if (!this.days.includes(this.day))
         this.day = this.days[0] || ''; if (!selected?.slots.some(slot => slot.id === this.slotId))
         this.slotId = 0; }
     dateLabel(day: string) { return new Intl.DateTimeFormat(this.lang.locale(), { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(day + 'T12:00:00')); }
@@ -126,7 +132,7 @@ export class CentrePublicComponent implements OnInit, OnDestroy {
         this.message = '';
         const used = this.bookingAuth.capture();
         try {
-            const response = await firstValueFrom(this.booking.createBooking({ clientId: Number(user.id), barberId: this.providerId, slotId: this.slotId, serviceIds: [...this.serviceIds] }));
+            const response = await firstValueFrom(this.booking.createBooking({ clientId: Number(user.id), barberId: this.providerId, slotId: this.slotId, serviceIds: [...this.serviceIds], giftId: this.gift?.giftId }));
             // Confirm immediately after the successful API response, before refreshing availability.
             this.bookingNotice = {
                 ...selection,
@@ -136,6 +142,8 @@ export class CentrePublicComponent implements OnInit, OnDestroy {
             this.message = 'Votre demande de réservation a été envoyée au centre. Elle attend son acceptation.';
             this.slotId = 0;
             this.serviceIds = [];
+            this.gift = null;
+            this.giftRefresh++;
             this.revealFeedback();
             await this.load();
             this.revealFeedback();
@@ -149,6 +157,7 @@ export class CentrePublicComponent implements OnInit, OnDestroy {
             this.bookingError = uncertain
                 ? 'L’envoi n’a pas pu être confirmé. Vérifiez Mes réservations avant de réessayer pour éviter une seconde demande.'
                 : error?.error?.message || 'La demande n’a pas pu être envoyée. Vérifiez les prestations et le créneau sélectionnés.';
+            if (this.gift && !uncertain) { this.gift = null; this.giftRefresh++; }
             if (error?.status === 409) await this.load();
             this.revealFeedback();
         } finally {

@@ -54,6 +54,7 @@
                   ✂️ {{ s.name }} — {{ s.price }} DH
                 </span>
               </div>
+              <span *ngIf="booking.loyaltyGift" style="display:block; font-size:0.85rem; color:#795109; font-weight:700; margin:4px 0;">🎁 {{ langService.tr('Cadeau fidélité : {gift}', { gift: booking.loyaltyGift }) }}</span>
               <p *ngIf="!booking.services || booking.services.length === 0">
                 {{ langService.t().serviceLabel }} • {{ booking.servicePrice }} DH
               </p>

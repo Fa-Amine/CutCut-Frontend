@@ -1,0 +1,8 @@
+.page { min-height: calc(100vh - 76px); padding: 2rem 1.25rem 7rem; background: #fff; }
+.shell { max-width: 640px; margin: 0 auto; }
+.shell.wide { max-width: 1100px; }
+.page-header { margin-bottom: 1.5rem; }
+.page-kicker { display: inline-block; margin-bottom: 0.75rem; color: #a3a3a3; font-family: 'Courier New', monospace; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase; }
+.page-header h1 { margin: 0 0 0.6rem; color: #171717; font-family: var(--font-heading); font-size: clamp(2rem, 4vw, 3.1rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.05; }
+.page-header p { margin: 0; color: #737373; line-height: 1.7; }
+:host-context([dir='rtl']) .page-kicker, :host-context([dir='rtl']) h1 { letter-spacing: 0; }

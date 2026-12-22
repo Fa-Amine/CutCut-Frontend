@@ -1,4 +1,4 @@
-export type WorkspaceSection = 'overview' | 'bookings' | 'planning' | 'team' | 'services' | 'centre' | 'wallet';
+export type WorkspaceSection = 'overview' | 'bookings' | 'planning' | 'team' | 'services' | 'centre' | 'wallet' | 'loyalty';
 export interface WorkspaceAccount {
     director: boolean;
 }
@@ -10,10 +10,10 @@ export interface Appointment {
     status: string;
     price: number;
 }
-export const sectionTitles: Record<WorkspaceSection, string> = { overview: 'Vue d’ensemble', bookings: 'Réservations', planning: 'Planning', team: 'Équipe', services: 'Services et tarifs', centre: 'Mon centre', wallet: 'Solde du centre' };
+export const sectionTitles: Record<WorkspaceSection, string> = { overview: 'Vue d’ensemble', bookings: 'Réservations', planning: 'Planning', team: 'Équipe', services: 'Services et tarifs', centre: 'Mon centre', wallet: 'Solde du centre', loyalty: 'Fidélité' };
 export const statusTitles: Record<string, string> = { PENDING: 'À confirmer', CONFIRMED: 'Confirmé', COMPLETED: 'Terminé', REJECTED: 'Refusé', CANCELLED_BY_CLIENT: 'Annulé par le client', CANCELLED_ACCOUNT_DELETED: 'Annulé · compte supprimé' };
 export function workspaceHome(account: WorkspaceAccount): string { return account.director ? '/establishment/dashboard' : '/employee/dashboard'; }
-export function sectionsFor(account: WorkspaceAccount): WorkspaceSection[] { return account.director ? ['overview', 'bookings', 'planning', 'team', 'services', 'centre', 'wallet'] : ['overview', 'bookings', 'planning', 'services']; }
+export function sectionsFor(account: WorkspaceAccount): WorkspaceSection[] { return account.director ? ['overview', 'bookings', 'planning', 'team', 'services', 'centre', 'wallet', 'loyalty'] : ['overview', 'bookings', 'planning', 'services', 'loyalty']; }
 export function localDay(date = new Date()): string {
     const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
     const get = (type: string) => parts.find(p => p.type === type)?.value || '';

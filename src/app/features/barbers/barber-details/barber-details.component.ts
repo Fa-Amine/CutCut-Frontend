@@ -18,6 +18,7 @@ import { BarberServiceService } from '../../../core/services/barber-service.serv
 import { SessionService } from '../../../core/services/session.service';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
+import { ChosenGift, LoyaltyGiftComponent } from '../../../shared/loyalty/loyalty-gift.component';
 import { MediaPipe } from '../../../shared/media.pipe';
 import { TeamService } from '../../../core/services/team.service';
 import { SafeUrlPipe } from '../../../core/pipes/safe-url.pipe';
@@ -38,7 +39,7 @@ interface DayGroup {
   imports: [
     CommonModule, RouterLink, ButtonModule, CardModule,
     AvatarModule, TagModule, MessageModule, ToastModule,
-    LoadingSpinnerComponent, ErrorAlertComponent, SafeUrlPipe, MediaPipe
+    LoadingSpinnerComponent, ErrorAlertComponent, SafeUrlPipe, MediaPipe, LoyaltyGiftComponent
   ],
   providers: [MessageService],
   templateUrl: './barber-details.component.html',
@@ -80,12 +81,16 @@ export class BarberDetailsComponent {
   selectedDay = signal<string | null>(null);
   selectedSlot = signal<AvailabilitySlot | null>(null);
 
+  /** Cadeau de fidélité utilisé pour cette réservation. */
+  gift = signal<ChosenGift | null>(null);
+  giftRefresh = signal(0);
+
   totalPrice = computed(() => {
     const selected = this.services().filter(s =>
       this.selectedServiceIds().includes(s.id)
     );
     if (selected.length === 0) return 0;
-    return selected.reduce((sum, s) => sum + s.price, 0);
+    return selected.reduce((sum, s) => sum + s.price, 0) - (this.gift()?.discount ?? 0);
   });
 
   dayGroups = computed<DayGroup[]>(() => {
@@ -179,10 +184,16 @@ export class BarberDetailsComponent {
     const current = this.selectedServiceIds();
     if (current.includes(serviceId)) {
       this.selectedServiceIds.set(current.filter(id => id !== serviceId));
+      if (this.gift()?.serviceId === serviceId) this.gift.set(null);
     } else {
       this.selectedServiceIds.set([...current, serviceId]);
       this.scrollToSection(this.sectionDay);
     }
+  }
+
+  useGift(gift: ChosenGift | null) {
+    this.gift.set(gift);
+    if (gift && !this.isServiceSelected(gift.serviceId)) this.selectedServiceIds.update(ids => [...ids, gift.serviceId]);
   }
 
   isServiceSelected(serviceId: number): boolean {
@@ -287,7 +298,8 @@ export class BarberDetailsComponent {
       clientId,
       barberId: barber.id,
       slotId: slot.id,
-      serviceIds: this.selectedServiceIds().length > 0 ? this.selectedServiceIds() : undefined
+      serviceIds: this.selectedServiceIds().length > 0 ? this.selectedServiceIds() : undefined,
+      giftId: this.gift()?.giftId
     }).subscribe({
       next: (booking) => {
         this.isBooking.set(false);
@@ -295,6 +307,8 @@ export class BarberDetailsComponent {
         this.reloadSlots(barber.id);
         this.selectedSlot.set(null);
         this.selectedServiceIds.set([]);
+        this.gift.set(null);
+        this.giftRefresh.update(n => n + 1);
         this.messageService.add({
           severity: 'success',
           summary: this.langService.isArabic() ? 'تم إرسال الطلب' : 'Demande envoyée',
@@ -307,6 +321,13 @@ export class BarberDetailsComponent {
       },
       error: (error) => {
         this.isBooking.set(false);
+        const message = error?.error?.message;
+        if (this.gift() && typeof message === 'string' && message.includes('cadeau')) {
+          this.gift.set(null);
+          this.giftRefresh.update(n => n + 1);
+          this.bookingError.set(this.langService.tr(message));
+          return;
+        }
         const failure = bookingFailure(error);
         this.bookingError.set(this.langService.copy()[failure]);
         if (failure === 'slotTaken' || failure === 'slotPast') {

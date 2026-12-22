@@ -17,6 +17,7 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { TextareaModule } from 'primeng/textarea';
 import { LanguageService } from '../../../core/services/language.service';
+import { redirectAfterLogin } from '../../../core/navigation';
 import { AuthService, authError } from '../../../core/services/auth.service';
 import { EstablishmentActivity } from '../../../core/models/auth.models';
 import { PASSWORD_RULE, validPassword } from '../password-rule';
@@ -309,7 +310,7 @@ export class RegisterComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.isLoading.set(false);
-        void this.router.navigateByUrl(this.afterSignup('/'), { replaceUrl: true });
+        void this.router.navigateByUrl(this.afterSignup(redirectAfterLogin('CLIENT', this.route.snapshot.queryParamMap.get('redirect'))), { replaceUrl: true });
       },
       error: (error) => this.fail(error)
     });

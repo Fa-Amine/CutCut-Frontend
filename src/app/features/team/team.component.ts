@@ -1,3 +1,4 @@
+import { LoyaltyManagerComponent } from '../../shared/loyalty/loyalty-manager.component';
 import { EmployeeBookingsComponent } from './employee-bookings.component';
 import { EmployeeHomeOrdersComponent } from './employee-home-orders.component';
 import { AccountLegalComponent } from '../../shared/account-legal.component';
@@ -16,7 +17,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ProfessionalAccessService } from '../../core/services/professional-access.service';
 import { TeamService, TeamContext, TeamMember, TeamBooking, TeamSlot, TeamItem, JoinRequestView, ApplicantProfile, CentreWallet, CentreProfile } from '../../core/services/team.service';
 import { LanguageService } from '../../core/services/language.service';
-@Component({ selector: 'app-team', standalone: true, imports: [EmployeeBookingsComponent, EmployeeHomeOrdersComponent, AccountLegalComponent, TrPipe, TeamIconComponent, CommonModule, FormsModule, RouterLink], templateUrl: './team.component.html', styleUrls: ['./team.component.css', './team-management.css', './team-responsive.css', './team-updates.css', './team-redesign.css', './team-profile.css','./team-mobile-shell.css','./team-bookings.css'] })
+@Component({ selector: 'app-team', standalone: true, imports: [EmployeeBookingsComponent, EmployeeHomeOrdersComponent, AccountLegalComponent, TrPipe, TeamIconComponent, CommonModule, FormsModule, RouterLink, LoyaltyManagerComponent], templateUrl: './team.component.html', styleUrls: ['./team.component.css', './team-management.css', './team-responsive.css', './team-updates.css', './team-redesign.css', './team-profile.css','./team-mobile-shell.css','./team-bookings.css'] })
 export class TeamComponent implements OnInit, OnDestroy {
     readonly api = inject(TeamService);
     private accountAuth = inject(AuthService);
@@ -381,7 +382,7 @@ export class TeamComponent implements OnInit, OnDestroy {
     get filteredBookings() { return filterAppointments(this.bookings, this.search, this.bookingDay, Number(this.bookingMemberFilter), this.statusFilter); }
     get hasBookingFilters() { return Boolean(this.search.trim() || this.bookingDay || this.bookingMemberFilter || this.statusFilter); }
     resetBookingFilters() { this.search='';this.bookingDay='';this.bookingMemberFilter=0;this.statusFilter=''; }
-    bookingServices(booking: TeamBooking) { return booking.services?.length ? booking.services.join(', ') : 'Prestation non renseignée'; }
+    bookingServices(booking: TeamBooking) { return booking.services?.length ? booking.services.map(name => name === booking.loyaltyGift ? '🎁 ' + name : name).join(', ') : 'Prestation non renseignée'; }
     get planningMembers() { return this.activeMembers.filter(m => !Number(this.memberFilter) || m.id === Number(this.memberFilter)); }
     get catalogue() {
         return this.activeMembers.reduce((rows, m) => rows.concat((this.memberData[m.id]?.services || []).map(item => ({ member: m, item }))), [] as {

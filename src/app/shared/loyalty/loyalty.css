@@ -1,0 +1,33 @@
+/* Commun aux écrans de fidélité. Les variables adaptent boutons et cartes à chaque application. */
+:host { display: block; --btn-radius: 999px; --btn-height: 44px; --btn-weight: 600; --card-radius: 20px; color: #171717;
+  --p-toggleswitch-checked-background: #171717; --p-toggleswitch-checked-hover-background: #404040; }
+* { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+h2 { font-size: 1.15rem; font-weight: 700; }
+h3 { font-size: 1rem; font-weight: 700; }
+.sub { color: #64707d; font-size: 0.9rem; line-height: 1.55; }
+.stack { display: grid; gap: 16px; }
+.card { display: grid; gap: 14px; padding: 20px; background: #fff; border: 1px solid #e5e5e5; border-radius: var(--card-radius); }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; }
+.row > .grow { flex: 1 1 180px; min-width: 0; }
+.name { font-weight: 700; overflow-wrap: anywhere; }
+
+.btn { min-height: var(--btn-height); display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; border: 1px solid #171717; border-radius: var(--btn-radius); background: #171717; color: #fff; font: inherit; font-size: 0.9rem; font-weight: var(--btn-weight); text-align: center; text-decoration: none; cursor: pointer; }
+.btn.light { background: #fff; color: #171717; border-color: #d4d4d4; }
+.btn.wide { width: 100%; }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.btn:focus-visible { outline: 3px solid #1676ff; outline-offset: 2px; }
+
+.field { display: grid; gap: 6px; }
+.field label { font-size: 0.9rem; font-weight: 700; }
+.field select { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid #d4d4d4; border-radius: 12px; background: #fff; color: #171717; font: inherit; }
+
+.note { padding: 12px 14px; border-radius: 12px; background: #fff7df; color: #75531b; font-size: 0.88rem; line-height: 1.55; }
+.note.ok { background: #e8f7ef; color: #17653b; }
+.note.bad { background: #fff0ef; color: #9c2f27; }
+.gift { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px; background: #fff3d6; color: #795109; font-size: 0.85rem; font-weight: 700; }
+.list { display: grid; }
+.list > .row { padding: 12px 0; border-top: 1px solid #ededed; }
+.list > .row:first-child { border-top: 0; padding-top: 0; }
+.list > .row:last-child { padding-bottom: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }

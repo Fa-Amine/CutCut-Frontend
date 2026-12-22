@@ -36,6 +36,8 @@ export interface TeamBooking {
     client: string;
     startTime: string;
     status: string;
+    /** Prestation offerte par la fidélité. */
+    loyaltyGift?: string | null;
     price: number;
     services: string[];
     endTime: string | null;

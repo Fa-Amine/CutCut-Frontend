@@ -117,6 +117,7 @@ export class NavbarComponent {
           label: this.langService.t().bookings,
           path: '/bookings',
         },
+        { label: this.langService.tr('Fidélité'), path: '/fidelite' },
         {
           label: this.langService.t().profile,
           path: '/profile',

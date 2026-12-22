@@ -150,6 +150,9 @@
                   </div>
                 </div>
 
+                <app-loyalty-gift [providerId]="barber()!.id" [services]="services()" [chosen]="gift()?.giftId ?? null" [refresh]="giftRefresh()"
+                  [disabled]="isBooking()" (gift)="useGift($event)" />
+
                 <div class="total-bar" *ngIf="selectedServiceIds().length > 0">
                   <ng-container *ngFor="let service of services()">
                     <div class="total-line" *ngIf="isServiceSelected(service.id)">
@@ -157,6 +160,7 @@
                       <span>{{ service.price }} DH</span>
                     </div>
                   </ng-container>
+                  <div class="total-line" *ngIf="gift() as g"><span>🎁 {{ langService.tr('Cadeau fidélité') }}</span><span>−{{ g.discount }} DH</span></div>
                   <div class="total-sum">
                     <strong>{{ langService.t().totalLabel }}</strong>
                     <strong style="color:#171717; font-size:1.1rem;">{{ totalPrice() }} DH</strong>
@@ -234,7 +238,7 @@
                 <div class="summary-row total-final">
                   <span>{{ langService.t().totalLabel }}</span>
                   <strong style="font-size:1.15rem; color:#171717;">
-                    {{ totalPrice() > 0 ? totalPrice() : (barber()?.price ?? 0) }} DH
+                    {{ selectedServiceIds().length ? totalPrice() : (barber()?.price ?? 0) }} DH
                   </strong>
                 </div>
               </div>
