@@ -339,6 +339,6 @@
 
       </div>
     </p-card>
-    <app-account-legal *ngIf="!isLoading()"></app-account-legal>
+    <app-account-legal space="independent" (edit)="startEdit()" *ngIf="!isLoading()"></app-account-legal>
   </div>
 </section>

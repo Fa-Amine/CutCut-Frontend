@@ -55,4 +55,5 @@ export interface AuthResponse {
 export interface GoogleRegistrationNeeded { needsRegistration: true; name: string | null; email: string; }
 
 /** Confirmation d'une suppression : mot de passe, ou nouvelle connexion Google. */
-export type DeletionProof = { password: string } | { googleCredential: string };
+/** reason et comment : facultatifs, enregistrés sans lien avec la personne. */
+export type DeletionProof = ({ password: string } | { googleCredential: string }) & { reason?: string; comment?: string };

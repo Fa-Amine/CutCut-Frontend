@@ -1,10 +1,12 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { AccountSecurity, AccountSecurityService } from '../core/services/account-security.service';
 import { AuthService } from '../core/services/auth.service';
 import { LanguageService } from '../core/services/language.service';
+import { DeleteReasonsComponent, DeletionFeedback } from './delete-reasons.component';
+import { AccountSpace } from './deletion-reasons';
 import { PRIVACY_URL } from './legal';
 import { GoogleButtonComponent } from './google-button.component';
 import { TrPipe } from './tr.pipe';
@@ -13,7 +15,7 @@ import { TrPipe } from './tr.pipe';
 @Component({
   selector: 'app-account-legal',
   standalone: true,
-  imports: [FormsModule, RouterLink, GoogleButtonComponent, TrPipe],
+  imports: [FormsModule, RouterLink, GoogleButtonComponent, DeleteReasonsComponent, TrPipe],
   template: `
     <section class="legal">
       <h2>{{ 'Confidentialité et compte' | tr }}</h2>
@@ -27,12 +29,15 @@ import { TrPipe } from './tr.pipe';
       }
       <a [href]="privacyUrl" target="_blank" rel="noopener">{{ 'Politique de confidentialité' | tr }}</a>
 
-      @if (!open()) {
-        <button type="button" class="link danger" (click)="show()">{{ 'Supprimer mon compte' | tr }}</button>
+      @if (asking()) {
+        <app-delete-reasons [space]="space" (keep)="asking.set(false)" (proceed)="confirmDeletion($event)" (edit)="edit.emit()" (section)="section.emit($event)" />
+      } @else if (!open()) {
+        <button type="button" class="link danger" (click)="asking.set(true)">{{ 'Supprimer mon compte' | tr }}</button>
       } @else {
         <form class="confirm" (ngSubmit)="remove()" aria-labelledby="delete-title">
           <h3 id="delete-title">{{ 'Supprimer définitivement ton compte ?' | tr }}</h3>
           <p>{{ 'Ton profil, tes photos, tes messages, tes adresses et tes documents seront effacés. Tes rendez-vous à venir seront annulés et ton solde sera perdu. Cette action est irréversible.' | tr }}</p>
+          @if (space === 'client') { <p>{{ 'Tes cartes de fidélité et tes cadeaux seront aussi perdus.' | tr }}</p> }
           <p>{{ 'L’historique financier est conservé sans ton nom, pour la comptabilité.' | tr }}</p>
           @if (hasPassword()) {
             <label for="delete-password">{{ 'Confirme avec ton mot de passe' | tr }}</label>
@@ -66,7 +71,7 @@ import { TrPipe } from './tr.pipe';
     .confirm { display: grid; gap: 10px; border-top: 1px solid #e4e6e3; padding-top: 14px; }
     input { min-height: 48px; border: 1px solid #b9c0bb; border-radius: 12px; padding: 0 14px; font: inherit; background: #fff; color: #101d18; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; }
-    .actions button { flex: 1 1 140px; min-height: 48px; border-radius: 12px; font-weight: 600; font-size: 14px; background: #eceeeb; color: #101d18; }
+    .actions button { flex: 1 1 140px; min-height: 48px; border-radius: 999px; font-weight: 600; font-size: 14px; background: #eceeeb; color: #101d18; }
     .actions .danger { background: #b3261e; color: #fff; }
     .actions button:disabled { opacity: .55; }
     .email { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 14px; }
@@ -84,6 +89,13 @@ export class AccountLegalComponent {
   private readonly lang = inject(LanguageService);
 
   readonly privacyUrl = PRIVACY_URL;
+  @Input() space: AccountSpace = 'client';
+  /** Solutions rapides qui dépendent de la page : modifier le profil, ouvrir une section du centre. */
+  @Output() readonly edit = new EventEmitter<void>();
+  @Output() readonly section = new EventEmitter<'planning' | 'loyalty' | 'bookings' | 'centre'>();
+  /** Étape « pourquoi partir », avant la confirmation. */
+  readonly asking = signal(false);
+  private feedback: DeletionFeedback = {};
   readonly open = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
@@ -104,7 +116,13 @@ export class AccountLegalComponent {
 
   canRemove(): boolean { return this.hasPassword() ? !!this.password : !!this.googleCredential(); }
 
-  show(): void {
+  confirmDeletion(feedback: DeletionFeedback): void {
+    this.feedback = feedback;
+    this.asking.set(false);
+    this.show();
+  }
+
+  private show(): void {
     this.googleCredential.set('');
     this.password = '';
     this.error.set('');
@@ -115,7 +133,7 @@ export class AccountLegalComponent {
     if (this.busy() || !this.canRemove()) return;
     this.busy.set(true);
     this.error.set('');
-    this.auth.deleteAccount(this.hasPassword() ? { password: this.password } : { googleCredential: this.googleCredential() }).subscribe({
+    this.auth.deleteAccount({ ...(this.hasPassword() ? { password: this.password } : { googleCredential: this.googleCredential() }), ...this.feedback }).subscribe({
       next: () => {
         this.password = '';
         this.open.set(false);
