@@ -34,10 +34,13 @@ export type BookingAuthOutcome =
   | { kind: 'forbidden'; message: string }
   | { kind: 'other' };
 
+/** Retours internes fixes acceptés pour un compte client : fiche d'un centre, profil client. */
+export const CLIENT_RETURN_PATH = /^\/(?:centres\/[1-9]\d*|profile)$/;
+
 /** Retour après reconnexion, limité aux routes déjà acceptées par la page de connexion. */
 export function bookingLoginRedirect(url: string | null | undefined): string | null {
   if (typeof url !== 'string') return null;
-  if (/^\/centres\/[1-9]\d*$/.test(url)) return url;
+  if (CLIENT_RETURN_PATH.test(url)) return url;
   return safeProfessionalRedirect(url);
 }
 

@@ -9,10 +9,14 @@ import { MessageModule } from 'primeng/message';
 import { HttpClient } from '@angular/common/http';
 import { LanguageService } from '../../../core/services/language.service';
 import { SessionService } from '../../../core/services/session.service';
-import { ProfileService } from '../../../core/services/profile.service';
+import { ProfileService, hasOwnerSession, profileSaveFailure, sameProfileSession } from '../../../core/services/profile.service';
+import { BookingAuthFailure } from '../../../core/services/booking-auth-failure';
+import { TeamService } from '../../../core/services/team.service';
 import { ClientProfile } from '../../../core/models/profile.models';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
+
+const PROFILE_PATH = '/profile';
 
 @Component({
   selector: 'app-profile',
@@ -31,13 +35,17 @@ export class ProfileComponent {
   private profileService = inject(ProfileService);
   private fb = inject(FormBuilder);
   private http = inject(HttpClient);
+  private bookingAuth = inject(BookingAuthFailure);
+  private team = inject(TeamService);
   langService = inject(LanguageService);
 
   isLoading = signal(true);
   isSaving = signal(false);
   isEditMode = signal(false);
   isUploadingPhoto = signal(false);
+  // errorMessage : échec du chargement seulement. saveError : message affiché près du bouton, formulaire conservé.
   errorMessage = signal('');
+  saveError = signal('');
   successMessage = signal('');
   profile = signal<ClientProfile | null>(null);
   photoUrl = signal('');
@@ -103,7 +111,7 @@ export class ProfileComponent {
       },
       error: () => {
         this.isUploadingPhoto.set(false);
-        this.errorMessage.set('Impossible d\'uploader la photo.');
+        this.saveError.set('Impossible d\'uploader la photo.');
       }
     });
   }
@@ -111,7 +119,7 @@ export class ProfileComponent {
   startEdit() {
     this.isEditMode.set(true);
     this.successMessage.set('');
-    this.errorMessage.set('');
+    this.saveError.set('');
   }
 
   cancelEdit() {
@@ -124,22 +132,31 @@ export class ProfileComponent {
       });
     }
     this.isEditMode.set(false);
-    this.errorMessage.set('');
+    this.saveError.set('');
   }
 
   saveProfile() {
+    // Un seul envoi à la fois ; aucun renvoi automatique ni brouillon conservé hors du formulaire.
+    if (this.isSaving()) return;
     const clientId = this.sessionService.userId();
     if (!clientId) {
-      this.errorMessage.set('Utilisateur introuvable.');
+      this.saveError.set('Utilisateur introuvable.');
       return;
     }
     if (this.profileForm.invalid) {
       this.profileForm.markAllAsTouched();
       return;
     }
-    this.isSaving.set(true);
-    this.errorMessage.set('');
+    this.saveError.set('');
     this.successMessage.set('');
+    // Session utilisée par la requête : une réponse tardive d'un autre compte est ignorée.
+    const used = this.bookingAuth.capture();
+    if (!hasOwnerSession(this.team.session(), clientId)) {
+      // Requête vouée au refus 401 : reconnexion directe, sans envoi.
+      this.saveError.set(profileSaveFailure({ status: 401 }, used, PROFILE_PATH, this.bookingAuth));
+      return;
+    }
+    this.isSaving.set(true);
     this.profileService.updateClientProfile(clientId, {
       name: this.profileForm.value.name!,
       email: this.profileForm.value.email!,
@@ -147,14 +164,17 @@ export class ProfileComponent {
       photoUrl: this.photoUrl()
     }).subscribe({
       next: (response) => {
-        this.profile.set(response);
         this.isSaving.set(false);
+        if (!sameProfileSession(used, this.bookingAuth.capture())) return;
+        this.profile.set(response);
         this.isEditMode.set(false);
         this.successMessage.set(this.langService.isArabic() ? 'تم تحديث الملف الشخصي !' : 'Profil mis a jour !');
       },
       error: (error) => {
         this.isSaving.set(false);
-        this.errorMessage.set(error?.error?.message || 'Impossible de mettre a jour le profil.');
+        if (!sameProfileSession(used, this.bookingAuth.capture())) return;
+        const message = profileSaveFailure(error, used, PROFILE_PATH, this.bookingAuth);
+        if (message) this.saveError.set(message);
       }
     });
   }

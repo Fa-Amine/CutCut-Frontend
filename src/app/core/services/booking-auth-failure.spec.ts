@@ -40,6 +40,9 @@ describe('BookingAuthFailure (web)', () => {
     expect(bookingLoginRedirect('//evil.test/x')).toBeNull();
     expect(bookingLoginRedirect('https://evil.test')).toBeNull();
     expect(bookingLoginRedirect('/centres/0')).toBeNull();
+    expect(bookingLoginRedirect('/profile')).toBe('/profile');
+    expect(bookingLoginRedirect('/profile?x=1')).toBeNull();
+    expect(bookingLoginRedirect('/profile/2')).toBeNull();
   });
 
   it('401 de la session courante : déconnexion locale et reconnexion avec retour autorisé', () => {

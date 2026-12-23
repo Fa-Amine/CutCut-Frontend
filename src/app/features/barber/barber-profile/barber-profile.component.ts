@@ -14,7 +14,9 @@ import { MessageModule } from 'primeng/message';
 import { HttpClient } from '@angular/common/http';
 import { LanguageService } from '../../../core/services/language.service';
 import { SessionService } from '../../../core/services/session.service';
-import { ProfileService } from '../../../core/services/profile.service';
+import { ProfileService, hasOwnerSession, profileSaveFailure, sameProfileSession } from '../../../core/services/profile.service';
+import { BookingAuthFailure } from '../../../core/services/booking-auth-failure';
+import { TeamService } from '../../../core/services/team.service';
 import { BarberProfile } from '../../../core/models/profile.models';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
@@ -22,6 +24,8 @@ import { SafeUrlPipe } from '../../../core/pipes/safe-url.pipe';
 import { BarberPhotoService, BarberPhoto } from '../../../core/services/barber-photo.service';
 import { BarberServiceService } from '../../../core/services/barber-service.service';
 import { BarberServiceItem } from '../../../core/models/booking.models';
+
+const BARBER_PROFILE_PATH = '/barber/profile';
 
 declare const L: any;
 
@@ -52,6 +56,8 @@ export class BarberProfileComponent implements AfterViewChecked {
   private barberServiceService = inject(BarberServiceService);
   private fb = inject(FormBuilder);
   private http = inject(HttpClient);
+  private bookingAuth = inject(BookingAuthFailure);
+  private team = inject(TeamService);
   langService = inject(LanguageService);
 
   isLoading = signal(true);
@@ -62,7 +68,9 @@ export class BarberProfileComponent implements AfterViewChecked {
   isUploadingPhoto = signal(false);
   isUploadingGallery = signal(false);
   isLocating = signal(false);
+  // errorMessage : échec du chargement seulement. saveError : message près du bouton, formulaire conservé.
   errorMessage = signal('');
+  saveError = signal('');
   successMessage = signal('');
   locationError = signal('');
   profile = signal<BarberProfile | null>(null);
@@ -361,7 +369,7 @@ export class BarberProfileComponent implements AfterViewChecked {
     reader.readAsDataURL(file);
 
     this.isUploadingPhoto.set(true);
-    this.errorMessage.set('');
+    this.saveError.set('');
     const formData = new FormData();
     formData.append('file', file);
     formData.append('upload_preset', this.CLOUDINARY_UPLOAD_PRESET);
@@ -379,7 +387,7 @@ export class BarberProfileComponent implements AfterViewChecked {
       error: () => {
         this.previewPhotoUrl.set('');
         this.isUploadingPhoto.set(false);
-        this.errorMessage.set('Impossible d\'uploader la photo.');
+        this.saveError.set('Impossible d\'uploader la photo.');
       }
     });
   }
@@ -499,7 +507,7 @@ export class BarberProfileComponent implements AfterViewChecked {
     this.isEditMode.set(true);
     this.mapInitialized = false;
     this.successMessage.set('');
-    this.errorMessage.set('');
+    this.saveError.set('');
     this.locationError.set('');
     this.previewPhotoUrl.set('');
   }
@@ -522,29 +530,38 @@ export class BarberProfileComponent implements AfterViewChecked {
       this.updateMapUrl(profile.latitude, profile.longitude);
     }
     this.isEditMode.set(false);
-    this.errorMessage.set('');
+    this.saveError.set('');
     this.locationError.set('');
     this.previewPhotoUrl.set('');
   }
 
   saveProfile() {
+    // Un seul envoi à la fois ; aucun renvoi automatique ni brouillon conservé hors du formulaire.
+    if (this.isSaving()) return;
     const barberId = this.sessionService.userId();
     if (!barberId) {
-      this.errorMessage.set('Professionnel de beauté introuvable.');
+      this.saveError.set('Professionnel de beauté introuvable.');
       return;
     }
     if (this.profileForm.invalid) {
       this.profileForm.markAllAsTouched();
-      this.errorMessage.set('Veuillez remplir tous les champs obligatoires.');
+      this.saveError.set('Veuillez remplir tous les champs obligatoires.');
       return;
     }
     if (this.isUploadingPhoto()) {
-      this.errorMessage.set('Veuillez attendre la fin de l\'upload de la photo.');
+      this.saveError.set('Veuillez attendre la fin de l\'upload de la photo.');
+      return;
+    }
+    this.saveError.set('');
+    this.successMessage.set('');
+    // Session utilisée par la requête : une réponse tardive d'un autre compte est ignorée.
+    const used = this.bookingAuth.capture();
+    if (!hasOwnerSession(this.team.session(), barberId)) {
+      // Requête vouée au refus 401 : reconnexion directe, sans envoi.
+      this.saveError.set(profileSaveFailure({ status: 401 }, used, BARBER_PROFILE_PATH, this.bookingAuth));
       return;
     }
     this.isSaving.set(true);
-    this.errorMessage.set('');
-    this.successMessage.set('');
     this.profileService.updateBarberProfile(barberId, {
       name: this.profileForm.value.name!,
       email: this.profileForm.value.email!,
@@ -558,16 +575,19 @@ export class BarberProfileComponent implements AfterViewChecked {
       longitude: this.profileForm.value.longitude ?? undefined
     }).subscribe({
       next: (response) => {
+        this.isSaving.set(false);
+        if (!sameProfileSession(used, this.bookingAuth.capture())) return;
         this.profile.set(response);
         this.updateMapUrl(response.latitude, response.longitude);
-        this.isSaving.set(false);
         this.isEditMode.set(false);
         this.successMessage.set('Profil mis a jour avec succes !');
         setTimeout(() => this.successMessage.set(''), 4000);
       },
       error: (error) => {
         this.isSaving.set(false);
-        this.errorMessage.set(error?.error?.message || 'Impossible de mettre a jour le profil.');
+        if (!sameProfileSession(used, this.bookingAuth.capture())) return;
+        const message = profileSaveFailure(error, used, BARBER_PROFILE_PATH, this.bookingAuth);
+        if (message) this.saveError.set(message);
       }
     });
   }

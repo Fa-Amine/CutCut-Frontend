@@ -78,4 +78,19 @@ describe('LoginComponent – destination professionnelle vérifiée', () => {
     expect(access.resolve).not.toHaveBeenCalled();
     expect(router.navigateByUrl).toHaveBeenCalledWith('/centres/4', { replaceUrl: true });
   });
+
+  it('client : retour vers /profile après reconnexion (route interne fixe)', async () => {
+    const component = create('/profile', 'CLIENT');
+    await submit(component);
+    expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/profile', { replaceUrl: true });
+  });
+
+  for (const redirect of ['/profile/../admin/dashboard', '//evil.com/profile', '/barber/profile']) {
+    it('client : retour non autorisé ignoré ' + redirect, async () => {
+      const component = create(redirect, 'CLIENT');
+      await submit(component);
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/']);
+    });
+  }
 });

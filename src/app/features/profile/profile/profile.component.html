@@ -45,19 +45,19 @@
           <div class="info-box">
             <span>{{ langService.t().fullName }}</span>
             <strong *ngIf="!isEditMode()">{{ profile()!.name }}</strong>
-            <input *ngIf="isEditMode()" pInputText formControlName="name" class="w-full" />
+            <input *ngIf="isEditMode()" pInputText formControlName="name" class="w-full" [attr.aria-label]="langService.t().fullName" autocomplete="name" />
           </div>
 
           <div class="info-box">
             <span>{{ langService.t().email }}</span>
             <strong *ngIf="!isEditMode()">{{ profile()!.email }}</strong>
-            <input *ngIf="isEditMode()" pInputText formControlName="email" class="w-full" />
+            <input *ngIf="isEditMode()" pInputText formControlName="email" class="w-full" type="email" [attr.aria-label]="langService.t().email" autocomplete="email" />
           </div>
 
           <div class="info-box">
             <span>{{ langService.t().phone }}</span>
             <strong *ngIf="!isEditMode()">{{ profile()!.phone }}</strong>
-            <input *ngIf="isEditMode()" pInputText formControlName="phone" class="w-full" />
+            <input *ngIf="isEditMode()" pInputText formControlName="phone" class="w-full" type="tel" [attr.aria-label]="langService.t().phone" autocomplete="tel" />
           </div>
 
           <div class="info-box">
@@ -75,6 +75,8 @@
             <button pButton type="button"
               [label]="langService.t().saveBtn"
               [disabled]="isSaving()"
+              [attr.aria-busy]="isSaving()"
+              aria-describedby="profile-save-feedback"
               (click)="saveProfile()">
             </button>
             <button pButton type="button"
@@ -84,6 +86,9 @@
             </button>
           </ng-container>
         </div>
+
+        <!-- Erreur d'enregistrement près du bouton ; région présente en permanence pour être annoncée -->
+        <p id="profile-save-feedback" class="save-feedback save-feedback--error" role="alert">{{ saveError() }}</p>
 
       </div>
     </p-card>

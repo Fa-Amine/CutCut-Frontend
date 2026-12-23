@@ -14,7 +14,7 @@ import { BarberProfileComponent } from './features/barber/barber-profile/barber-
 import { AvailabilityComponent } from './features/barber/availability/availability.component';
 import { BarberBookingsComponent } from './features/barber/barber-bookings/barber-bookings.component';
 import { authGuard } from './core/guards/auth.guard';
-import { clientGuard } from './core/guards/client.guard';
+import { clientGuard, clientProfileGuard } from './core/guards/client.guard';
 import { barberGuard } from './core/guards/barber.guard';
 import { guestGuard } from './core/guards/guest.guard';
 import { professionalEntryGuard, professionalSpaceGuard } from './core/guards/professional-access.guard';
@@ -45,7 +45,7 @@ export const routes: Routes = [
       { path: 'barbers', component: BarberListComponent },
       { path: 'barbers/:id', component: BarberDetailsComponent },
       { path: 'bookings', component: MyBookingsComponent, canActivate: [clientGuard] },
-      { path: 'profile', component: ProfileComponent, canActivate: [authGuard] },
+      { path: 'profile', component: ProfileComponent, canActivate: [clientProfileGuard] },
       { path: 'barber/dashboard', component: DashboardComponent, canActivate: [barberGuard] },
       { path: 'barber/profile', component: BarberProfileComponent, canActivate: [barberGuard] },
       {

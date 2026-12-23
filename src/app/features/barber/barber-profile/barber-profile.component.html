@@ -126,6 +126,8 @@
             <button pButton type="button"
               [label]="isSaving() ? '...' : langService.t().saveBtn"
               [disabled]="isSaving() || isUploadingPhoto()"
+              [attr.aria-busy]="isSaving()"
+              aria-describedby="barber-profile-save-feedback"
               (click)="saveProfile()"></button>
             <button pButton type="button"
               [label]="langService.t().cancelBtn"
@@ -133,6 +135,9 @@
               (click)="cancelEdit()"></button>
           </ng-container>
         </div>
+
+        <!-- Erreur d'enregistrement près du bouton ; région présente en permanence pour être annoncée -->
+        <p id="barber-profile-save-feedback" class="save-feedback save-feedback--error" role="alert">{{ saveError() }}</p>
 
         <!-- ✅ QR CODE -->
         <div style="margin-top:1.5rem; border-top:1px solid rgba(26,26,26,0.08); padding-top:1.5rem;">

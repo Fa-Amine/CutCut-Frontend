@@ -11,6 +11,7 @@ import { CardModule } from 'primeng/card';
 import { LanguageService } from '../../../core/services/language.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
+import { CLIENT_RETURN_PATH } from '../../../core/services/booking-auth-failure';
 import { ProfessionalAccessService, professionalDestination, safeProfessionalRedirect } from '../../../core/services/professional-access.service';
 
 @Component({
@@ -94,7 +95,7 @@ export class LoginComponent implements OnInit {
           if(response.role==='BARBER'){await this.openProfessionalSpace(redirect);return;}
           const join=await firstValueFrom(this.team.joinStatus());
           if(join?.status==='PENDING'){await this.router.navigateByUrl('/team?mode=join');return;}
-          if(response.role==='CLIENT'&&redirect&&/^\/centres\/[1-9]\d*$/.test(redirect)){await this.router.navigateByUrl(redirect,{replaceUrl:true});return;}
+          if(response.role==='CLIENT'&&redirect&&CLIENT_RETURN_PATH.test(redirect)){await this.router.navigateByUrl(redirect,{replaceUrl:true});return;}
           if(response.role==='ADMIN'){await this.router.navigate(['/admin/dashboard']);return;}
           await this.router.navigate(['/']);
         } catch(error:any){this.errorMessage.set(error?.error?.message||'Impossible de charger votre espace professionnel. Réessayez.');}

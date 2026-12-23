@@ -107,6 +107,26 @@
   flex-wrap: wrap;
 }
 
+.save-feedback {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.save-feedback:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.save-feedback--error:not(:empty) {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+}
+
 @media (max-width: 768px) {
   .profile-grid { grid-template-columns: 1fr; }
 }

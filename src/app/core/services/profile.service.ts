@@ -8,6 +8,36 @@ import {
   UpdateBarberRequest,
   UpdateClientRequest
 } from '../models/profile.models';
+import { BOOKING_ACCESS_DENIED, BookingAuthFailure, BookingSessionSnapshot } from './booking-auth-failure';
+
+/*
+ * Modification du profil (PUT /clients/{id}, PUT /barbers/{id}) : session équipe du propriétaire exigée par le serveur.
+ * 401 : déconnexion locale et reconnexion (BookingAuthFailure), sans renvoi automatique de la modification.
+ * 403 : « Accès refusé. », sans déconnexion. 400 : message du serveur, formulaire conservé.
+ * Ces contrôles d'interface ne remplacent pas l'autorisation du serveur.
+ */
+export const PROFILE_SESSION_EXPIRED = 'Session absente ou expirée : reconnectez-vous pour modifier votre profil.';
+export const PROFILE_SAVE_FAILED = 'Impossible de mettre a jour le profil.';
+
+/** Même compte et même jeton qu'au moment de l'envoi. */
+export function sameProfileSession(a: BookingSessionSnapshot, b: BookingSessionSnapshot): boolean {
+  return a.userId === b.userId && a.token === b.token;
+}
+
+/** Session équipe non expirée appartenant au compte courant ; sinon le serveur répondrait 401. */
+export function hasOwnerSession(session: { userId: number; expiresAt: string } | null, userId: number): boolean {
+  return !!session && session.userId === userId && Date.parse(session.expiresAt) > Date.now();
+}
+
+/** Message à afficher près du bouton, ou '' si la réponse ne concerne plus la session actuelle. */
+export function profileSaveFailure(error: unknown, used: BookingSessionSnapshot, returnTo: string, auth: BookingAuthFailure): string {
+  const status = (error as { status?: number } | null)?.status;
+  if (status === 401) return auth.handle(error, used, returnTo).kind === 'expired' ? PROFILE_SESSION_EXPIRED : '';
+  if (status === 403) return BOOKING_ACCESS_DENIED;
+  const reason = (error as { error?: { message?: unknown } } | null)?.error?.message;
+  if (status === 400 && typeof reason === 'string' && reason.trim()) return reason.trim();
+  return PROFILE_SAVE_FAILED;
+}
 
 @Injectable({
   providedIn: 'root'
