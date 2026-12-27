@@ -7,6 +7,7 @@ export interface ClientProfile {
   photoUrl?: string;
 }
 
+/** Profil privé du propriétaire (GET /barbers/me). La fiche publique GET /barbers/{id} utilise BarberDetails. */
 export interface BarberProfile {
   id: number;
   name: string;
@@ -19,7 +20,6 @@ export interface BarberProfile {
   averageRating?: number;
   reviewCount?: number;
   walletBalance?: number;
-  role?: 'BARBER';
   address?: string;
   latitude?: number;
   longitude?: number;

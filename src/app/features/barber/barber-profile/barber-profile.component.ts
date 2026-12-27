@@ -14,8 +14,8 @@ import { MessageModule } from 'primeng/message';
 import { HttpClient } from '@angular/common/http';
 import { LanguageService } from '../../../core/services/language.service';
 import { SessionService } from '../../../core/services/session.service';
-import { ProfileService, hasOwnerSession, profileSaveFailure, sameProfileSession } from '../../../core/services/profile.service';
-import { BookingAuthFailure } from '../../../core/services/booking-auth-failure';
+import { ProfileService, hasOwnerSession, profileLoadFailure, profileSaveFailure, sameProfileSession } from '../../../core/services/profile.service';
+import { BookingAuthFailure, BookingSessionSnapshot } from '../../../core/services/booking-auth-failure';
 import { TeamService } from '../../../core/services/team.service';
 import { BarberProfile } from '../../../core/models/profile.models';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
@@ -74,6 +74,8 @@ export class BarberProfileComponent implements AfterViewChecked {
   successMessage = signal('');
   locationError = signal('');
   profile = signal<BarberProfile | null>(null);
+  // Numéro du dernier chargement de GET /barbers/me lancé.
+  private loadSeq = 0;
   mapUrl = signal('');
   photos = signal<BarberPhoto[]>([]);
   newCaption = signal('');
@@ -450,7 +452,22 @@ export class BarberProfileComponent implements AfterViewChecked {
     });
   }
 
+  /**
+   * Réponse de GET /barbers/me encore applicable : dernier chargement lancé ET même compte/jeton qu'à l'envoi.
+   * Sinon, rien n'est modifié ; l'indicateur n'est remis à faux que si aucun chargement plus récent n'est en cours.
+   */
+  private acceptLoadResponse(seq: number, used: BookingSessionSnapshot): boolean {
+    if (seq !== this.loadSeq) return false;
+    if (!sameProfileSession(used, this.bookingAuth.capture())) {
+      this.isLoading.set(false);
+      return false;
+    }
+    return true;
+  }
+
   loadProfile() {
+    // Tout nouvel appel rend obsolètes les réponses des chargements précédents.
+    const seq = ++this.loadSeq;
     const barberId = this.sessionService.userId();
     if (!barberId) {
       this.errorMessage.set('Professionnel de beauté introuvable.');
@@ -459,8 +476,13 @@ export class BarberProfileComponent implements AfterViewChecked {
     }
     this.isLoading.set(true);
     this.errorMessage.set('');
-    this.profileService.getBarberProfile(barberId).subscribe({
+    // Session utilisée par la requête : une réponse tardive d'un autre compte est ignorée.
+    const used = this.bookingAuth.capture();
+    // GET /barbers/me : identité tirée de la session côté serveur. Formulaire, photos et services seulement après succès.
+    this.profileService.getBarberProfile().subscribe({
       next: (response) => {
+        // Réponse d'un autre compte ou d'un chargement dépassé : ni formulaire, ni photos, ni services.
+        if (!this.acceptLoadResponse(seq, used)) return;
         this.profile.set(response);
         this.profileForm.patchValue({
           name: response.name,
@@ -476,11 +498,15 @@ export class BarberProfileComponent implements AfterViewChecked {
         });
         this.updateMapUrl(response.latitude, response.longitude);
         this.isLoading.set(false);
-        this.loadPhotos(barberId);
-        this.loadServices(barberId);
+        this.loadPhotos(response.id);
+        this.loadServices(response.id);
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible de charger le profil professionnel de beauté.');
+        // Erreur tardive d'un autre compte (401, 403, 5xx…) : aucun message, aucune déconnexion.
+        if (!this.acceptLoadResponse(seq, used)) return;
+        // 401 : reconnexion ; 403 : « Accès refusé. » (app-error-alert, role="alert") ; autre : message actuel. Aucune nouvelle tentative.
+        this.errorMessage.set(profileLoadFailure(error, used, BARBER_PROFILE_PATH, this.bookingAuth,
+          error?.error?.message || 'Impossible de charger le profil professionnel de beauté.'));
         this.isLoading.set(false);
       }
     });

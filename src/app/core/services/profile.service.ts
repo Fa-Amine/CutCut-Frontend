@@ -18,6 +18,7 @@ import { BOOKING_ACCESS_DENIED, BookingAuthFailure, BookingSessionSnapshot } fro
  */
 export const PROFILE_SESSION_EXPIRED = 'Session absente ou expirée : reconnectez-vous pour modifier votre profil.';
 export const PROFILE_SAVE_FAILED = 'Impossible de mettre a jour le profil.';
+export const PROFILE_LOAD_SESSION_EXPIRED = 'Session absente ou expirée : reconnectez-vous pour consulter votre profil.';
 
 /** Même compte et même jeton qu'au moment de l'envoi. */
 export function sameProfileSession(a: BookingSessionSnapshot, b: BookingSessionSnapshot): boolean {
@@ -39,6 +40,17 @@ export function profileSaveFailure(error: unknown, used: BookingSessionSnapshot,
   return PROFILE_SAVE_FAILED;
 }
 
+/**
+ * Chargement du profil privé (GET /barbers/me), sans nouvelle tentative automatique.
+ * 401 : déconnexion et reconnexion (ou '' si la session a changé) ; 403 : « Accès refusé. » ; autre : `fallback`.
+ */
+export function profileLoadFailure(error: unknown, used: BookingSessionSnapshot, returnTo: string, auth: BookingAuthFailure, fallback: string): string {
+  const status = (error as { status?: number } | null)?.status;
+  if (status === 401) return auth.handle(error, used, returnTo).kind === 'expired' ? PROFILE_LOAD_SESSION_EXPIRED : '';
+  if (status === 403) return BOOKING_ACCESS_DENIED;
+  return fallback;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -54,8 +66,13 @@ export class ProfileService {
     return this.http.put<ClientProfile>(`${this.baseUrl}/clients/${clientId}`, payload);
   }
 
-  getBarberProfile(barberId: number): Observable<BarberProfile> {
-    return this.http.get<BarberProfile>(`${this.baseUrl}/barbers/${barberId}`);
+  /**
+   * Profil privé du propriétaire (GET /barbers/me) : identité tirée de la session équipe côté serveur, aucun id envoyé.
+   * 401 : session absente ou expirée ; 403 : compte non concerné (client, admin, directeur, profil membre).
+   * La fiche publique GET /barbers/{id} ne contient ni email, ni téléphone, ni solde.
+   */
+  getBarberProfile(): Observable<BarberProfile> {
+    return this.http.get<BarberProfile>(`${this.baseUrl}/barbers/me`);
   }
 
   updateBarberProfile(barberId: number, payload: UpdateBarberRequest): Observable<BarberProfile> {
