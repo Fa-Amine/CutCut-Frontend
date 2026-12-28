@@ -13,6 +13,7 @@ import {
 } from '../models/auth.models';
 import { PrivateHomeService } from './private-home-service.service';
 import { SessionService } from './session.service';
+import { scheduleStorageKey } from './availability.service';
 
 @Injectable({
   providedIn: 'root'
@@ -98,8 +99,14 @@ export class AuthService {
   }
 
   logout(): void {
+    // Compte qui se déconnecte, lu avant que la session ne soit remise à null.
+    const userId = this.sessionService.userId();
     this.team.clear();
     this.privateHome.lock();
     this.sessionService.logout();
+    // Copie locale du planning de ce seul compte ; les autres clés restent intactes.
+    if (userId != null) {
+      try { localStorage.removeItem(scheduleStorageKey(userId)); } catch {}
+    }
   }
 }

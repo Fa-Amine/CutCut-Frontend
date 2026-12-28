@@ -297,6 +297,25 @@
   color: #166534;
 }
 
+/* Nouvel essai manuel du chargement du planning. */
+.retry-load-btn {
+  margin-top: 0.5rem;
+  min-height: 44px;
+  padding: 0.6rem 1.25rem;
+  border-radius: 999px;
+  border: 1px solid #1A1A1A;
+  background: #FAFAF7;
+  color: #1A1A1A;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.retry-load-btn:focus-visible {
+  outline: 2px solid #1A1A1A;
+  outline-offset: 2px;
+}
+
 :host ::ng-deep .save-schedule-btn.p-button {
   background: #1A1A1A !important;
   color: #FAFAF7 !important;

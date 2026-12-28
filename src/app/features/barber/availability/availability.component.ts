@@ -1,13 +1,14 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, effect, inject, signal, untracked, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { InputSwitchModule } from 'primeng/inputswitch';
 import { MessageModule } from 'primeng/message';
 import { LanguageService } from '../../../core/services/language.service';
-import { AvailabilityService, DaySchedulePayload } from '../../../core/services/availability.service';
+import { AvailabilityService, DaySchedulePayload, scheduleStorageKey } from '../../../core/services/availability.service';
 import { SessionService } from '../../../core/services/session.service';
 import { BOOKING_ACCESS_DENIED, BookingAuthFailure, BookingSessionSnapshot } from '../../../core/services/booking-auth-failure';
+import { sameProfileSession } from '../../../core/services/profile.service';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 
@@ -23,6 +24,19 @@ export const AVAILABILITY_KNOWN_FORBIDDEN: ReadonlySet<string> = new Set([
   'Utilisez le tableau de bord Équipe pour cette action.',
 ]);
 
+/*
+ * Lecture du planning (GET /availability/barber/{id}/schedule, propriétaire uniquement).
+ * L'enregistrement reste bloqué tant que ce GET n'a pas réussi pour la session courante :
+ * la copie locale `schedule_{id}` pré-remplit l'affichage mais ne vaut pas chargement.
+ * 401 -> reconnexion ; 403 -> message connu ou « Accès refusé. » ; autre -> « Réessayer » manuel.
+ * Réponse d'un chargement dépassé ou d'une autre session : ignorée (ni formulaire, ni copie, ni message).
+ */
+export type AvailabilityLoadState = 'loading' | 'ready' | 'unauthorized' | 'forbidden' | 'error';
+export const AVAILABILITY_LOAD_KNOWN_FORBIDDEN: ReadonlySet<string> = new Set([
+  'Vous ne pouvez consulter que vos propres disponibilités.',
+  'Utilisez le tableau de bord Équipe pour cette action.',
+]);
+
 interface DayConfig {
   id: number;
   nameFr: string;
@@ -32,6 +46,19 @@ interface DayConfig {
   endTime: string;
   breakStart: string;
   breakEnd: string;
+}
+
+/** Planning par défaut, recréé à chaque appel (aucun partage d'objets entre comptes). */
+function defaultWeeklySchedule(): DayConfig[] {
+  return [
+    { id: 1, nameFr: 'Lundi',    nameAr: 'الإثنين',   active: true,  startTime: '08:00', endTime: '20:00', breakStart: '12:00', breakEnd: '13:00' },
+    { id: 2, nameFr: 'Mardi',    nameAr: 'الثلاثاء',  active: true,  startTime: '08:00', endTime: '20:00', breakStart: '12:00', breakEnd: '13:00' },
+    { id: 3, nameFr: 'Mercredi', nameAr: 'الأربعاء',  active: true,  startTime: '08:00', endTime: '20:00', breakStart: '12:00', breakEnd: '13:00' },
+    { id: 4, nameFr: 'Jeudi',    nameAr: 'الخميس',    active: true,  startTime: '08:00', endTime: '20:00', breakStart: '12:00', breakEnd: '13:00' },
+    { id: 5, nameFr: 'Vendredi', nameAr: 'الجمعة',    active: true,  startTime: '08:00', endTime: '20:00', breakStart: '12:00', breakEnd: '13:00' },
+    { id: 6, nameFr: 'Samedi',   nameAr: 'السبت',     active: false, startTime: '09:00', endTime: '18:00', breakStart: '12:00', breakEnd: '13:00' },
+    { id: 7, nameFr: 'Dimanche', nameAr: 'الأحد',     active: false, startTime: '09:00', endTime: '18:00', breakStart: '12:00', breakEnd: '13:00' },
+  ];
 }
 
 @Component({
@@ -51,7 +78,13 @@ export class AvailabilityComponent implements OnInit {
   private bookingAuth = inject(BookingAuthFailure);
   langService = inject(LanguageService);
 
-  isLoading = signal(true);
+  /** État du dernier chargement du planning ; seul 'ready' (pour la session courante) autorise l'enregistrement. */
+  loadState = signal<AvailabilityLoadState>('loading');
+  /** Échec du chargement, affiché près du bouton. */
+  loadError = signal('');
+  /** Session pour laquelle le planning a été chargé avec succès. */
+  private loadedFor: BookingSessionSnapshot | null = null;
+  private loadSeq = 0;
   isSaving = signal(false);
   errorMessage = signal('');
   successMessage = signal('');
@@ -66,30 +99,40 @@ export class AvailabilityComponent implements OnInit {
     return `${h.toString().padStart(2, '0')}:${m}`;
   });
 
-  weeklySchedule = signal<DayConfig[]>([
-    { id: 1, nameFr: 'Lundi',    nameAr: 'الإثنين',   active: true,  startTime: '08:00', endTime: '20:00', breakStart: '12:00', breakEnd: '13:00' },
-    { id: 2, nameFr: 'Mardi',    nameAr: 'الثلاثاء',  active: true,  startTime: '08:00', endTime: '20:00', breakStart: '12:00', breakEnd: '13:00' },
-    { id: 3, nameFr: 'Mercredi', nameAr: 'الأربعاء',  active: true,  startTime: '08:00', endTime: '20:00', breakStart: '12:00', breakEnd: '13:00' },
-    { id: 4, nameFr: 'Jeudi',    nameAr: 'الخميس',    active: true,  startTime: '08:00', endTime: '20:00', breakStart: '12:00', breakEnd: '13:00' },
-    { id: 5, nameFr: 'Vendredi', nameAr: 'الجمعة',    active: true,  startTime: '08:00', endTime: '20:00', breakStart: '12:00', breakEnd: '13:00' },
-    { id: 6, nameFr: 'Samedi',   nameAr: 'السبت',     active: false, startTime: '09:00', endTime: '18:00', breakStart: '12:00', breakEnd: '13:00' },
-    { id: 7, nameFr: 'Dimanche', nameAr: 'الأحد',     active: false, startTime: '09:00', endTime: '18:00', breakStart: '12:00', breakEnd: '13:00' },
-  ]);
+  weeklySchedule = signal<DayConfig[]>(defaultWeeklySchedule());
 
-  private getStorageKey(userId: number | null = this.sessionService.userId()): string {
-    return `schedule_${userId}`;
-  }
+  /** Session à laquelle appartient le planning affiché (dernier chargement ou pré-remplissage). */
+  private displayedFor: BookingSessionSnapshot | null = null;
 
-  private saveToStorage(schedule: DayConfig[], userId: number | null = this.sessionService.userId()) {
+  /*
+   * Changement de compte ou de jeton pendant que la page est ouverte (autre onglet, déconnexion) :
+   * l'affichage de l'ancien compte est retiré (valeurs par défaut, messages effacés), tout chargement
+   * en cours est ignoré et l'enregistrement reste bloqué. Aucun chargement automatique :
+   * « Réessayer » relance manuellement pour le compte courant.
+   */
+  private readonly sessionWatch = effect(() => {
+    const now = this.bookingAuth.capture();
+    untracked(() => this.onSessionChange(now));
+  });
+
+  /** Copie locale écrite uniquement sous la clé du compte qui a chargé ou enregistré. */
+  private saveToStorage(schedule: DayConfig[], userId: number) {
     try {
-      localStorage.setItem(this.getStorageKey(userId), JSON.stringify(schedule));
+      localStorage.setItem(scheduleStorageKey(userId), JSON.stringify(schedule));
     } catch {}
   }
 
-  private loadFromStorage(): DayConfig[] | null {
+  private clearStorage(userId: number) {
     try {
-      const stored = localStorage.getItem(this.getStorageKey());
-      return stored ? JSON.parse(stored) : null;
+      localStorage.removeItem(scheduleStorageKey(userId));
+    } catch {}
+  }
+
+  private loadFromStorage(userId: number): DayConfig[] | null {
+    try {
+      const stored = localStorage.getItem(scheduleStorageKey(userId));
+      const parsed = stored ? JSON.parse(stored) : null;
+      return Array.isArray(parsed) ? parsed : null;
     } catch { return null; }
   }
 
@@ -106,14 +149,52 @@ export class AvailabilityComponent implements OnInit {
     this.loadSavedSchedule();
   }
 
-  loadSavedSchedule() {
-    const barberId = this.sessionService.userId();
-    if (!barberId) { this.isLoading.set(false); return; }
+  private onSessionChange(now: BookingSessionSnapshot): void {
+    if (!this.displayedFor || sameProfileSession(this.displayedFor, now)) return;
+    this.loadSeq++;
+    this.loadedFor = null;
+    this.displayedFor = now;
+    this.resetDisplay();
+    if (now.userId == null) {
+      this.loadState.set('unauthorized');
+      this.loadError.set(AVAILABILITY_SESSION_EXPIRED);
+    } else {
+      this.loadState.set('error');
+      this.loadError.set('');
+    }
+  }
 
-    const stored = this.loadFromStorage();
+  /** Planning par défaut et messages effacés : rien d'un compte précédent ne subsiste. */
+  private resetDisplay(): void {
+    this.weeklySchedule.set(defaultWeeklySchedule());
+    this.errorMessage.set('');
+    this.successMessage.set('');
+    this.saveError.set('');
+    this.saveSuccess.set('');
+  }
+
+  loadSavedSchedule() {
+    const seq = ++this.loadSeq;
+    this.loadedFor = null;
+    this.loadError.set('');
+    // Session utilisée par la requête : une réponse dépassée ou d'un autre compte est ignorée.
+    const used = this.bookingAuth.capture();
+    // Chaque chargement repart des valeurs par défaut : aucun horaire affiché auparavant ne subsiste.
+    this.displayedFor = used;
+    this.resetDisplay();
+    const barberId = this.sessionService.userId();
+    if (!barberId) {
+      this.loadState.set('unauthorized');
+      this.loadError.set(AVAILABILITY_SESSION_EXPIRED);
+      return;
+    }
+    this.loadState.set('loading');
+
+    // Pré-remplissage d'affichage seulement, depuis la copie du compte courant : ne rend pas l'enregistrement possible.
+    const stored = this.loadFromStorage(barberId);
     if (stored) {
       const merged = this.weeklySchedule().map(day => {
-        const saved = stored.find((s: any) => s.id === day.id);
+        const saved = stored.find((s: any) => s?.id === day.id);
         return saved ? { ...day, ...saved, nameFr: day.nameFr, nameAr: day.nameAr } : day;
       });
       this.weeklySchedule.set(merged);
@@ -121,8 +202,10 @@ export class AvailabilityComponent implements OnInit {
 
     this.availabilityService.getSchedule(barberId).subscribe({
       next: (savedSchedule) => {
+        if (!this.isLoadCurrent(seq, used)) return;
+        // Réponse du serveur fusionnée sur les valeurs par défaut ; liste vide : valeurs par défaut.
         if (savedSchedule && savedSchedule.length > 0) {
-          const updated = this.weeklySchedule().map(day => {
+          const updated = defaultWeeklySchedule().map(day => {
             const saved = savedSchedule.find((s: any) => s.dayOfWeek === day.id);
             if (saved) {
               return {
@@ -137,12 +220,53 @@ export class AvailabilityComponent implements OnInit {
             return day;
           });
           this.weeklySchedule.set(updated);
-          this.saveToStorage(updated);
+          this.saveToStorage(updated, barberId);
+        } else {
+          this.weeklySchedule.set(defaultWeeklySchedule());
+          // Réponse vide acceptée : seule la copie locale du compte qui a chargé est effacée.
+          this.clearStorage(barberId);
         }
-        this.isLoading.set(false);
+        this.loadedFor = used;
+        this.loadState.set('ready');
       },
-      error: () => { this.isLoading.set(false); }
+      error: (error) => {
+        if (!this.isLoadCurrent(seq, used)) return;
+        const status = error?.status;
+        if (status === 401) {
+          this.loadState.set('unauthorized');
+          const auth = this.bookingAuth.handle(error, used, AVAILABILITY_PATH);
+          this.loadError.set(auth.kind === 'expired' ? AVAILABILITY_SESSION_EXPIRED : '');
+          return;
+        }
+        if (status === 403) {
+          const reason = typeof error?.error?.message === 'string' ? error.error.message.trim() : '';
+          this.loadState.set('forbidden');
+          this.loadError.set(AVAILABILITY_LOAD_KNOWN_FORBIDDEN.has(reason) ? reason : BOOKING_ACCESS_DENIED);
+          return;
+        }
+        this.loadState.set('error');
+        this.loadError.set(
+          this.langService.isArabic()
+            ? 'تعذر تحميل جدول العمل.'
+            : 'Impossible de charger votre planning.'
+        );
+      }
     });
+  }
+
+  /** Nouvel essai manuel du chargement (aucun essai automatique). */
+  retryLoad() {
+    if (this.loadState() === 'loading') return;
+    this.loadSavedSchedule();
+  }
+
+  /** Vrai seulement si le planning a été chargé avec succès pour la session actuelle. */
+  canSave(): boolean {
+    return this.loadState() === 'ready' && !!this.loadedFor && this.isCurrent(this.loadedFor);
+  }
+
+  private isLoadCurrent(seq: number, used: BookingSessionSnapshot): boolean {
+    return seq === this.loadSeq && this.isCurrent(used);
   }
 
   applyFirstDayToAll() {
@@ -223,6 +347,8 @@ export class AvailabilityComponent implements OnInit {
 
   saveFullSchedule() {
     if (this.isSaving()) return;
+    // Planning non chargé pour la session courante : aucun POST.
+    if (!this.canSave()) return;
     const barberId = this.sessionService.userId();
     if (!barberId) {
       this.errorMessage.set('Session expirée. Veuillez vous reconnecter.');
@@ -279,8 +405,7 @@ export class AvailabilityComponent implements OnInit {
   }
 
   private isCurrent(used: BookingSessionSnapshot): boolean {
-    const now = this.bookingAuth.capture();
-    return now.userId === used.userId && now.token === used.token;
+    return sameProfileSession(used, this.bookingAuth.capture());
   }
 
   /** Message à afficher près du bouton, ou '' si la réponse ne concerne plus la session actuelle. */

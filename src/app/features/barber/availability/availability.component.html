@@ -2,6 +2,8 @@
   <div class="availability-shell">
 
     <app-loading-spinner *ngIf="isSaving()" [message]="langService.t().saving"></app-loading-spinner>
+    <app-loading-spinner *ngIf="loadState() === 'loading'"
+      [message]="langService.isArabic() ? 'جار تحميل جدول العمل…' : 'Chargement de votre planning…'"></app-loading-spinner>
 
     <div class="page-header">
       <span class="page-kicker">{{ langService.t().manageAvailability }}</span>
@@ -12,7 +14,7 @@
     <p-message *ngIf="successMessage()" severity="success" [text]="successMessage()"></p-message>
     <app-error-alert *ngIf="errorMessage()" [title]="langService.t().error" [message]="errorMessage()" [showReload]="false"></app-error-alert>
 
-    <div class="schedule-card" *ngIf="!isLoading() && !isSaving()">
+    <div class="schedule-card" *ngIf="loadState() !== 'loading' && !isSaving()">
       <div class="schedule-header">
         <h2>{{ langService.t().workingDays }}</h2>
       </div>
@@ -86,7 +88,7 @@
       <div class="footer-actions">
         <button pButton type="button" class="save-schedule-btn"
           [label]="isSaving() ? '...' : langService.t().saveAvailability"
-          [disabled]="isSaving()"
+          [disabled]="isSaving() || !canSave()"
           [attr.aria-busy]="isSaving()"
           aria-describedby="availability-save-feedback"
           (click)="saveFullSchedule()">
@@ -95,8 +97,11 @@
     </div>
 
     <!-- Résultat de l'enregistrement, juste sous le bouton (régions présentes en permanence pour être annoncées) -->
-    <div id="availability-save-feedback" class="save-feedback-zone" *ngIf="!isLoading()">
-      <p class="save-feedback save-feedback--error" role="alert">{{ saveError() }}</p>
+    <div id="availability-save-feedback" class="save-feedback-zone" *ngIf="loadState() !== 'loading'">
+      <p class="save-feedback save-feedback--error" role="alert">{{ loadError() || saveError() }}</p>
+      <button *ngIf="loadState() === 'error'" type="button" class="retry-load-btn" (click)="retryLoad()">
+        {{ langService.isArabic() ? 'إعادة المحاولة' : 'Réessayer' }}
+      </button>
       <p class="save-feedback save-feedback--success" role="status">{{ saveSuccess() }}</p>
     </div>
   </div>
