@@ -339,6 +339,28 @@
   transform: scale(1.2);
 }
 
+.fav-btn-inline:disabled {
+  opacity: 0.5;
+  cursor: wait;
+  transform: none;
+}
+
+.fav-btn-inline:focus-visible {
+  outline: 3px solid #929cac;
+  outline-offset: 2px;
+}
+
+/* Retour d'une action sur un favori : visible seulement s'il y a un message */
+.fav-feedback:not(:empty) {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-weight: 600;
+}
+
 .location-notice {
   margin: 1rem 0;
   padding: 1rem;
@@ -358,3 +380,7 @@
   cursor: pointer;
 }
 .location-notice button:disabled { opacity: 0.6; cursor: wait; }
+
+.fav-feedback:empty {
+  margin: 0;
+}

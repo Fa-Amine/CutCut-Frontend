@@ -32,6 +32,9 @@
   </div>
 </section>
 
+<!-- Retour d'une action sur un favori (403, 404, autre) ; région présente en permanence pour être annoncée -->
+<p *ngIf="sessionService.isClient()" class="fav-feedback" role="alert">{{ favoriteService.actionError() }}</p>
+
 <!-- ❤️ FAVORIS -->
 <section class="how-section" *ngIf="sessionService.isClient() && favoriteService.favorites().length > 0">
   <div class="section-header">
@@ -40,7 +43,12 @@
   </div>
   <div class="barbers-grid">
     <div class="modern-barber-card" *ngFor="let barber of favoriteService.favorites()" style="position:relative;">
-      <button class="fav-btn-home" (click)="favoriteService.toggleFavorite(barber.id)">❤️</button>
+      <button type="button" class="fav-btn-home"
+        [disabled]="favoriteService.isPending()(barber.id)"
+        [attr.aria-busy]="favoriteService.isPending()(barber.id)"
+        [attr.aria-label]="langService.t().removeFromFavorites + ' : ' + barber.name"
+        (click)="favoriteService.toggleFavorite(barber.id)"><span aria-hidden="true">❤️</span></button>
+      <span class="directory-kind is-centre" *ngIf="barber.professionalType === 'CENTRE'">{{ centreLabel(barber) }}</span>
       <div class="barber-top">
         <ng-container *ngIf="barber.photoUrl; else favAvatar">
           <p-avatar [image]="barber.photoUrl" shape="circle" size="xlarge"></p-avatar>

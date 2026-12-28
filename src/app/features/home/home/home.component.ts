@@ -11,14 +11,15 @@ import { AvailabilityService } from '../../../core/services/availability.service
 import { FavoriteService } from '../../../core/services/favorite.service';
 import { SessionService } from '../../../core/services/session.service';
 import { AvailabilitySlot } from '../../../core/models/availability.models';
-import { BarberListItem } from '../../../core/models/barber.models';
+import { BarberListItem, FavoriteProfessional } from '../../../core/models/barber.models';
+import { directoryLabel } from '../../../shared/directory';
 
 @Component({
   selector: 'app-home',
   standalone: true,
   imports: [CommonModule, RouterLink, ButtonModule, CardModule, AvatarModule, TagModule],
   templateUrl: './home.component.html',
-  styleUrl: './home.component.css'
+  styleUrls: ['./home.component.css', '../../barbers/barber-list/directory-types.css']
 })
 export class HomeComponent {
   langService = inject(LanguageService);
@@ -87,6 +88,11 @@ export class HomeComponent {
       },
       error: () => { this.previewSlots.set([]); }
     });
+  }
+
+  /** Badge « Centre de beauté » d'un favori ; aucun badge pour un indépendant ou un favori caché. */
+  centreLabel(fav: FavoriteProfessional): string {
+    return directoryLabel({ id: fav.id, professionalType: fav.professionalType ?? undefined }, this.langService.isArabic());
   }
 
   getStarDisplay(rating: number): string {

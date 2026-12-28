@@ -18,6 +18,22 @@ export interface BarberListItem {
   homeService?: boolean;
 }
 
+/**
+ * Favori du client (GET /clients/{id}/favorites) : champs publics seulement.
+ * professionalType : "CENTRE" (name = nom du centre), "INDEPENDENT", ou null pour un favori devenu caché.
+ */
+export interface FavoriteProfessional {
+  id: number;
+  name: string;
+  shopName?: string | null;
+  bio?: string | null;
+  photoUrl?: string | null;
+  price?: number | null;
+  averageRating?: number | null;
+  reviewCount?: number | null;
+  professionalType?: 'CENTRE' | 'INDEPENDENT' | null;
+}
+
 export interface BarberDetails {
   id: number;
   name: string;

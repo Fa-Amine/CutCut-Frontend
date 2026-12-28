@@ -65,6 +65,9 @@
       </button>
     </div>
 
+    <!-- Retour d'une action sur un favori (403, 404, autre) ; région présente en permanence pour être annoncée -->
+    <p *ngIf="sessionService.isClient()" class="fav-feedback" role="alert">{{ favoriteService.actionError() }}</p>
+
     <app-loading-spinner *ngIf="isLoading()" [message]="langService.t().loadingBarbers"></app-loading-spinner>
     <app-error-alert *ngIf="!isLoading() && errorMessage()" [title]="langService.t().error" [message]="errorMessage()"></app-error-alert>
 
@@ -118,9 +121,14 @@
               <button
                 *ngIf="sessionService.isClient()"
                 class="fav-btn-inline"
+                type="button"
+                [disabled]="favoriteService.isPending()(barber.id)"
+                [attr.aria-busy]="favoriteService.isPending()(barber.id)"
+                [attr.aria-pressed]="isFavorite()(barber.id)"
+                [attr.aria-label]="(isFavorite()(barber.id) ? langService.t().removeFromFavorites : langService.t().addToFavorites) + ' : ' + barber.name"
                 (click)="favoriteService.toggleFavorite(barber.id); $event.stopPropagation()"
                 [title]="isFavorite()(barber.id) ? langService.t().removeFromFavorites : langService.t().addToFavorites">
-                {{ isFavorite()(barber.id) ? '❤️' : '🤍' }}
+                <span aria-hidden="true">{{ isFavorite()(barber.id) ? '❤️' : '🤍' }}</span>
               </button>
             </div>
           </div>

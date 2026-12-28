@@ -9,8 +9,8 @@ import { MessageModule } from 'primeng/message';
 import { HttpClient } from '@angular/common/http';
 import { LanguageService } from '../../../core/services/language.service';
 import { SessionService } from '../../../core/services/session.service';
-import { ProfileService, hasOwnerSession, profileSaveFailure, sameProfileSession } from '../../../core/services/profile.service';
-import { BookingAuthFailure } from '../../../core/services/booking-auth-failure';
+import { ProfileService, hasOwnerSession, profileLoadFailure, profileSaveFailure, sameProfileSession } from '../../../core/services/profile.service';
+import { BookingAuthFailure, BookingSessionSnapshot } from '../../../core/services/booking-auth-failure';
 import { TeamService } from '../../../core/services/team.service';
 import { ClientProfile } from '../../../core/models/profile.models';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
@@ -49,6 +49,8 @@ export class ProfileComponent {
   successMessage = signal('');
   profile = signal<ClientProfile | null>(null);
   photoUrl = signal('');
+  // Numéro du dernier chargement de GET /clients/{id} lancé.
+  private loadSeq = 0;
 
   private readonly CLOUDINARY_CLOUD_NAME = 'delf4ovww';
   private readonly CLOUDINARY_UPLOAD_PRESET = 'barbergo_upload';
@@ -63,7 +65,22 @@ export class ProfileComponent {
     this.loadProfile();
   }
 
+  /**
+   * Réponse de GET /clients/{id} encore applicable : dernier chargement lancé ET même compte/jeton qu'à l'envoi.
+   * Sinon, rien n'est modifié ; l'indicateur n'est remis à faux que si aucun chargement plus récent n'est en cours.
+   */
+  private acceptLoadResponse(seq: number, used: BookingSessionSnapshot): boolean {
+    if (seq !== this.loadSeq) return false;
+    if (!sameProfileSession(used, this.bookingAuth.capture())) {
+      this.isLoading.set(false);
+      return false;
+    }
+    return true;
+  }
+
   loadProfile() {
+    // Tout nouvel appel rend obsolètes les réponses des chargements précédents.
+    const seq = ++this.loadSeq;
     const clientId = this.sessionService.userId();
     if (!clientId) {
       this.errorMessage.set('Utilisateur introuvable.');
@@ -72,8 +89,12 @@ export class ProfileComponent {
     }
     this.isLoading.set(true);
     this.errorMessage.set('');
+    // Session utilisée par la requête : une réponse tardive d'un autre compte est ignorée.
+    const used = this.bookingAuth.capture();
     this.profileService.getClientProfile(clientId).subscribe({
       next: (response) => {
+        // Réponse d'un autre compte ou d'un chargement dépassé : ni profil, ni formulaire.
+        if (!this.acceptLoadResponse(seq, used)) return;
         this.profile.set(response);
         this.photoUrl.set((response as any).photoUrl || '');
         this.profileForm.patchValue({
@@ -84,7 +105,11 @@ export class ProfileComponent {
         this.isLoading.set(false);
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible de charger le profil.');
+        // Erreur tardive d'un autre compte (401, 403, 5xx…) : aucun message, aucune déconnexion.
+        if (!this.acceptLoadResponse(seq, used)) return;
+        // 401 : reconnexion ; 403 : « Accès refusé. » (app-error-alert, role="alert") ; autre : message actuel. Aucune nouvelle tentative.
+        this.errorMessage.set(profileLoadFailure(error, used, PROFILE_PATH, this.bookingAuth,
+          error?.error?.message || 'Impossible de charger le profil.'));
         this.isLoading.set(false);
       }
     });

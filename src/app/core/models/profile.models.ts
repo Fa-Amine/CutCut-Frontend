@@ -1,10 +1,9 @@
+/** Profil privé du client (GET/PUT /clients/{id}) : id, name, email, phone uniquement. */
 export interface ClientProfile {
   id: number;
   name: string;
   email: string;
   phone: string;
-  role?: 'CLIENT';
-  photoUrl?: string;
 }
 
 /** Profil privé du propriétaire (GET /barbers/me). La fiche publique GET /barbers/{id} utilise BarberDetails. */
