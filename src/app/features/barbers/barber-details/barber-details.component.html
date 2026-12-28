@@ -113,10 +113,10 @@
               <div *ngFor="let review of reviews()"
                 style="background:rgba(26,26,26,0.04); border:1px solid rgba(26,26,26,0.06); border-radius:12px; padding:1rem; margin-bottom:0.75rem;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-                  <strong style="color:#1A1A1A;">{{ review.client.name }}</strong>
-                  <span style="font-size:0.95rem; color:#f59e0b; letter-spacing:1px;">{{ getStarDisplay(review.stars) }}</span>
+                  <strong class="review-author" style="color:#1A1A1A;">{{ review.client.name }}</strong>
+                  <span role="img" [attr.aria-label]="review.stars + ' sur 5'" style="font-size:0.95rem; color:#f59e0b; letter-spacing:1px;">{{ getStarDisplay(review.stars) }}</span>
                 </div>
-                <p *ngIf="review.comment" style="color:rgba(26,26,26,0.5); margin:0; font-size:0.95rem;">
+                <p *ngIf="review.comment" class="review-comment" style="color:rgba(26,26,26,0.5); margin:0; font-size:0.95rem;">
                   {{ review.comment }}
                 </p>
                 <small style="color:rgba(26,26,26,0.35); font-family:'Courier New',monospace;">{{ formatDate(review.createdAt) }}</small>

@@ -114,8 +114,14 @@ describe('Vues de réservation (web)', () => {
       expect(el.textContent).not.toContain('Laisser un avis');
     });
 
-    it('réservation terminée avec professionnel présent : action d\'avis disponible', () => {
-      const fixture = render([clientBooking({ status: 'COMPLETED', slot: { id: 13, startTime: inHours(-5), endTime: inHours(-4) } })]);
+    it('réservation terminée avec professionnel présent : action d\'avis disponible si aucun avis n\'existe', () => {
+      signIn(10, 'CLIENT');
+      const fixture = TestBed.createComponent(MyBookingsComponent);
+      fixture.detectChanges();
+      http.expectOne(r => r.url.endsWith('/bookings/client/10'))
+        .flush([clientBooking({ status: 'COMPLETED', slot: { id: 13, startTime: inHours(-5), endTime: inHours(-4) } })]);
+      http.expectOne(r => r.url.endsWith('/reviews/booking/1/exists')).flush(false);
+      fixture.detectChanges();
       expect((fixture.nativeElement as HTMLElement).textContent).toContain('Laisser un avis');
     });
   });

@@ -154,46 +154,61 @@
             </div>
           </div>
 
-          <!-- Avis seulement si COMPLETED -->
-          <div class="reservation-actions" *ngIf="mapStatus(booking) === 'COMPLETED'">
-            <ng-container *ngIf="booking.barber && !reviewedBookings().has(booking.id)">
+          <!-- Avis : statut serveur exact COMPLETED, professionnel présent, aucun avis existant (/exists = false) -->
+          <div class="reservation-actions" *ngIf="booking.status === 'COMPLETED' && booking.barber">
+            <ng-container *ngIf="canReview(booking)">
               <button *ngIf="reviewingBookingId() !== booking.id"
-                pButton type="button"
+                pButton type="button" class="leave-review-btn"
                 [label]="langService.t().leaveReview"
-                severity="info" (click)="startReview(booking.id)">
+                severity="info" [disabled]="reviewSubmitting()" (click)="startReview(booking.id)">
               </button>
 
-              <div *ngIf="reviewingBookingId() === booking.id"
+              <form *ngIf="reviewingBookingId() === booking.id" class="review-form"
+                (ngSubmit)="submitReview(booking.id)" [attr.aria-busy]="reviewSubmitting()"
                 style="background:#fafafa; border:1px solid #e5e5e5; border-radius:12px; padding:1rem; margin-top:0.5rem;">
-                <p style="font-weight:700; color:#171717; margin-bottom:0.5rem;">
-                  {{ langService.t().yourRating }}
-                </p>
-                <div style="display:flex; gap:0.5rem; margin-bottom:0.75rem;">
-                  <button *ngFor="let star of [1,2,3,4,5]"
-                    (click)="reviewStars.set(star)"
-                    style="font-size:1.5rem; background:none; border:none; cursor:pointer;"
-                    [style.opacity]="star <= reviewStars() ? '1' : '0.3'">⭐</button>
-                </div>
-                <textarea [(ngModel)]="reviewComment"
-                  [placeholder]="langService.t().yourComment"
+                <fieldset style="border:none; margin:0 0 0.75rem; padding:0;">
+                  <legend style="font-weight:700; color:#171717; margin-bottom:0.5rem;">
+                    {{ langService.t().yourRating }}
+                  </legend>
+                  <div style="display:flex; gap:0.5rem;" role="group">
+                    <button *ngFor="let star of [1,2,3,4,5]" type="button" class="review-star"
+                      (click)="reviewStars.set(star)"
+                      [disabled]="reviewSubmitting()"
+                      [attr.aria-label]="star + (star > 1 ? ' étoiles sur 5' : ' étoile sur 5')"
+                      [attr.aria-pressed]="star === reviewStars()"
+                      style="font-size:1.5rem; background:none; border:none; cursor:pointer;"
+                      [style.opacity]="star <= reviewStars() ? '1' : '0.3'"><span aria-hidden="true">⭐</span></button>
+                  </div>
+                </fieldset>
+                <label [attr.for]="'review-comment-' + booking.id"
+                  style="display:block; font-weight:600; color:#171717; margin-bottom:0.35rem;">
+                  {{ langService.t().yourComment }}
+                </label>
+                <textarea [id]="'review-comment-' + booking.id" name="reviewComment"
+                  [ngModel]="reviewComment()" (ngModelChange)="reviewComment.set($event)"
+                  maxlength="1000"
+                  [disabled]="reviewSubmitting()"
+                  [attr.aria-describedby]="reviewError() ? 'review-error-' + booking.id : null"
                   rows="3"
                   style="width:100%; padding:8px; border:1px solid #e5e5e5; border-radius:8px; margin-bottom:0.75rem; resize:none; font-size:16px;">
                 </textarea>
+                <p *ngIf="reviewError()" class="review-error" [id]="'review-error-' + booking.id" role="alert"
+                  style="color:#b91c1c; font-weight:600; margin:0 0 0.75rem;">{{ reviewError() }}</p>
                 <div style="display:flex; gap:0.5rem;">
-                  <button pButton type="button"
+                  <button pButton type="submit" class="send-review-btn"
                     [label]="langService.t().sendReview"
-                    (click)="submitReview(booking.id)">
+                    [loading]="reviewSubmitting()" [disabled]="reviewSubmitting()">
                   </button>
                   <button pButton type="button"
                     [label]="langService.t().cancelBtn"
-                    severity="secondary" [outlined]="true"
+                    severity="secondary" [outlined]="true" [disabled]="reviewSubmitting()"
                     (click)="cancelReview()">
                   </button>
                 </div>
-              </div>
+              </form>
             </ng-container>
 
-            <div *ngIf="reviewedBookings().has(booking.id)"
+            <div *ngIf="reviewedBookings().has(booking.id)" role="status"
               style="color:#16a34a; font-weight:600; padding:0.5rem;">
               {{ langService.t().reviewSent }}
             </div>

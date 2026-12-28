@@ -13,7 +13,15 @@ import { LoadingSpinnerComponent } from '../../../shared/components/loading-spin
 import { ErrorAlertComponent } from '../../../shared/components/error-alert/error-alert.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ReviewService } from '../../../core/services/review.service';
-import { BookingAuthFailure } from '../../../core/services/booking-auth-failure';
+import { BookingAuthFailure, BookingSessionSnapshot } from '../../../core/services/booking-auth-failure';
+
+/** Refus 403 connus de POST /api/reviews : messages courts du serveur, affichés tels quels. */
+const REVIEW_FORBIDDEN: ReadonlySet<string> = new Set([
+  'Seul un client peut laisser un avis.',
+  'Laissez un avis avec votre propre compte client.',
+]);
+const REVIEW_ALREADY_EXISTS = 'Un avis existe déjà pour cette réservation.';
+const REVIEW_MAX_LENGTH = 1000;
 
 type UiBookingStatus = 'PENDING' | 'CONFIRMED' | 'AWAITING' | 'COMPLETED' | 'CANCELLED';
 type FilterType = 'ALL' | 'PENDING' | 'CONFIRMED' | 'AWAITING' | 'COMPLETED' | 'CANCELLED';
@@ -46,6 +54,10 @@ export class MyBookingsComponent {
   reviewStars = signal(5);
   reviewComment = signal('');
   reviewedBookings = signal<Set<number>>(new Set());
+  /** Réservations COMPLETED pour lesquelles /exists a répondu false : seules à proposer un avis. */
+  reviewableBookings = signal<Set<number>>(new Set());
+  reviewSubmitting = signal(false);
+  reviewError = signal('');
 
   filteredBookings = computed(() => {
     const filter = this.activeFilter();
@@ -97,14 +109,10 @@ export class MyBookingsComponent {
       next: (response) => {
         this.bookings.set(response);
         this.isLoading.set(false);
+        this.reviewedBookings.set(new Set());
+        this.reviewableBookings.set(new Set());
         response.forEach(b => {
-          if (b.status === 'COMPLETED') {
-            this.reviewService.hasReview(b.id).subscribe({
-              next: (has) => {
-                if (has) this.reviewedBookings.update(s => new Set([...s, b.id]));
-              }
-            });
-          }
+          if (b.status === 'COMPLETED' && b.barber) this.checkReviewable(b.id);
         });
       },
       error: (error) => {
@@ -138,33 +146,97 @@ export class MyBookingsComponent {
     });
   }
 
+  /** Interroge /exists ; une réponse arrivée après un changement de compte est ignorée. */
+  private checkReviewable(bookingId: number) {
+    const used = this.bookingAuth.capture();
+    this.reviewService.hasReview(bookingId).subscribe({
+      next: (has) => {
+        if (!this.isSameSession(used)) return;
+        if (has === true) this.markReviewed(bookingId);
+        else if (has === false) this.reviewableBookings.update(s => new Set([...s, bookingId]));
+      },
+      // Erreur (401, 403, 404, réseau) : aucune action d'avis proposée, la liste reste affichée.
+      error: () => {}
+    });
+  }
+
+  canReview(booking: ClientBooking): boolean {
+    return booking.status === 'COMPLETED' && !!booking.barber
+      && this.reviewableBookings().has(booking.id) && !this.reviewedBookings().has(booking.id);
+  }
+
   startReview(bookingId: number) {
+    if (this.reviewSubmitting()) return;
     this.reviewingBookingId.set(bookingId);
     this.reviewStars.set(5);
     this.reviewComment.set('');
+    this.reviewError.set('');
   }
 
-  cancelReview() { this.reviewingBookingId.set(null); }
+  cancelReview() {
+    if (this.reviewSubmitting()) return;
+    this.reviewingBookingId.set(null);
+    this.reviewError.set('');
+  }
 
   submitReview(bookingId: number) {
-    const clientId = this.sessionService.userId();
-    if (!clientId) return;
+    if (this.reviewSubmitting()) return;
     const booking = this.bookings().find(b => b.id === bookingId);
-    const barberId = booking?.barber?.id;
-    if (!barberId) return;
-    this.reviewService.addReview(
-      barberId, clientId, this.reviewStars(), this.reviewComment(), bookingId
-    ).subscribe({
+    if (!booking || !this.canReview(booking)) return;
+    const stars = this.reviewStars();
+    if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
+      this.reviewError.set('Choisissez une note entre 1 et 5 étoiles.');
+      return;
+    }
+    const comment = (this.reviewComment() ?? '').trim();
+    if (comment.length > REVIEW_MAX_LENGTH) {
+      this.reviewError.set(`Le commentaire ne doit pas dépasser ${REVIEW_MAX_LENGTH} caractères.`);
+      return;
+    }
+    this.reviewError.set('');
+    this.successMessage.set('');
+    this.reviewSubmitting.set(true);
+    const used = this.bookingAuth.capture();
+    this.reviewService.addReview({ bookingId, stars, comment: comment || undefined }).subscribe({
       next: () => {
-        this.reviewedBookings.update(s => new Set([...s, bookingId]));
+        this.reviewSubmitting.set(false);
+        if (!this.isSameSession(used)) return;
+        this.markReviewed(bookingId);
         this.reviewingBookingId.set(null);
         this.successMessage.set('Merci pour votre avis !');
         setTimeout(() => this.successMessage.set(''), 3000);
       },
       error: (error) => {
-        this.errorMessage.set(error?.error?.message || 'Impossible d\'envoyer l\'avis.');
+        this.reviewSubmitting.set(false);
+        const auth = this.bookingAuth.handle(error, used);
+        // 401 de la session courante : déconnexion et redirection déjà faites par BookingAuthFailure.
+        if (auth.kind === 'expired') { this.reviewError.set(auth.message); return; }
+        // Réponse tardive d'un ancien compte : ignorée.
+        if (auth.kind === 'stale' || !this.isSameSession(used)) return;
+        const reason = error?.error?.message;
+        const message = typeof reason === 'string' && reason.trim() ? reason : '';
+        if (auth.kind === 'forbidden') {
+          this.reviewError.set(REVIEW_FORBIDDEN.has(message) ? message : auth.message);
+          return;
+        }
+        if (error?.status === 409 && message === REVIEW_ALREADY_EXISTS) {
+          this.markReviewed(bookingId);
+          this.reviewingBookingId.set(null);
+          return;
+        }
+        this.reviewError.set(message || 'Impossible d\'envoyer l\'avis.');
       }
     });
+  }
+
+  private markReviewed(bookingId: number) {
+    this.reviewedBookings.update(s => new Set([...s, bookingId]));
+    this.reviewableBookings.update(s => { const next = new Set(s); next.delete(bookingId); return next; });
+  }
+
+  private isSameSession(used: BookingSessionSnapshot): boolean {
+    const now = this.bookingAuth.capture();
+    return now.userId === used.userId && now.token === used.token;
   }
 
   getStatusLabel(booking: ClientBooking): string {
