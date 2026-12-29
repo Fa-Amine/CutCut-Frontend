@@ -4,7 +4,6 @@ import {
   inject,
   signal,
   OnInit,
-  OnDestroy,
 } from '@angular/core';
 
 import { CommonModule } from '@angular/common';
@@ -38,7 +37,7 @@ interface NavLink {
   templateUrl: './navbar.component.html',
   styleUrl: './navbar.component.css',
 })
-export class NavbarComponent implements OnInit, OnDestroy {
+export class NavbarComponent implements OnInit {
   private authService = inject(AuthService);
   private router = inject(Router);
 
@@ -139,9 +138,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
     }
   }
 
-  ngOnDestroy(): void {
-    this.wsService.disconnect();
-  }
+  // Pas de ngOnDestroy : la connexion temps réel est partagée et suit la session (fermée au logout).
 
   toggleNotifications(): void {
     this.showNotifications.update((value) => !value);

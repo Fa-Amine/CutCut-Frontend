@@ -125,6 +125,26 @@
   font-weight: 700;
 }
 
+.partner-photo { object-fit: cover; }
+
+.load-error { color: #b91c1c; }
+
+.reconnect-btn {
+  margin-top: 1rem;
+  background: #171717;
+  color: white;
+  border: none;
+  border-radius: 24px;
+  padding: 0.6rem 1.4rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reconnect-btn:focus-visible, .conversation-item:focus-visible {
+  outline: 2px solid #171717;
+  outline-offset: 2px;
+}
+
 @media (max-width: 640px) {
   .messages-page { padding: 1.5rem 1rem 3rem; }
 }

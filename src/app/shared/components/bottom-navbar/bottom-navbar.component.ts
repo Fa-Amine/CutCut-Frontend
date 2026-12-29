@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, OnDestroy } from '@angular/core';
+import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { SessionService } from '../../../core/services/session.service';
@@ -12,7 +12,7 @@ import { WebSocketService } from '../../../core/services/websocket.service';
   templateUrl: './bottom-navbar.component.html',
   styleUrl: './bottom-navbar.component.css'
 })
-export class BottomNavbarComponent implements OnInit, OnDestroy {
+export class BottomNavbarComponent implements OnInit {
   sessionService = inject(SessionService);
   langService = inject(LanguageService);
   wsService = inject(WebSocketService);
@@ -21,9 +21,5 @@ export class BottomNavbarComponent implements OnInit, OnDestroy {
     if (!this.sessionService.isGuest()) {
       this.wsService.connect();
     }
-  }
-
-  ngOnDestroy() {
-    this.wsService.disconnect();
   }
 }

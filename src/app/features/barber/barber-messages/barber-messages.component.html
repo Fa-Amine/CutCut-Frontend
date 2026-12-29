@@ -7,28 +7,44 @@
       <p>{{ langService.t().conversationsSubtitle }}</p>
     </div>
 
-    <div *ngIf="isLoading()" style="text-align:center; padding:3rem; color:#a3a3a3;">
-      {{ langService.t().loadingMsg }}
-    </div>
-
-    <div *ngIf="!isLoading() && partners().length === 0" class="empty-state">
-      <span>💬</span>
-      <h3>{{ langService.t().noMessages }}</h3>
-      <p>{{ langService.t().noMessagesDesc }}</p>
-    </div>
-
-    <div class="conversations-list" *ngIf="!isLoading() && partners().length > 0">
-      <a *ngFor="let partner of partners()"
-        [routerLink]="['/chat', partner.id]"
-        class="conversation-item">
-        <div class="partner-avatar">{{ getInitials(partner.name) }}</div>
-        <div class="partner-info">
-          <h4>{{ partner.name }}</h4>
-          <p>{{ partner.email }}</p>
-        </div>
-        <div class="chat-arrow">→</div>
-      </a>
-    </div>
+    @if (sessionRequired()) {
+      <div class="empty-state" data-testid="chat-session-required" role="status">
+        <h3>Session absente ou expirée</h3>
+        <p>Reconnectez-vous pour accéder à vos messages.</p>
+        <button type="button" class="reconnect-btn" (click)="reconnect()">Se reconnecter</button>
+      </div>
+    } @else if (isLoading()) {
+      <div style="text-align:center; padding:3rem; color:#737373;" role="status">
+        {{ langService.t().loadingMsg }}
+      </div>
+    } @else if (loadError()) {
+      <div class="empty-state" role="alert">
+        <p class="load-error">{{ loadError() }}</p>
+        <button type="button" class="reconnect-btn" (click)="loadPartners()">Réessayer</button>
+      </div>
+    } @else if (partners().length === 0) {
+      <div class="empty-state">
+        <span aria-hidden="true">💬</span>
+        <h3>{{ langService.t().noMessages }}</h3>
+        <p>{{ langService.t().noMessagesDesc }}</p>
+      </div>
+    } @else {
+      <div class="conversations-list">
+        @for (partner of partners(); track partner.id) {
+          <a [routerLink]="['/chat', partner.id]" class="conversation-item" data-testid="chat-partner">
+            @if (partner.photoUrl) {
+              <img class="partner-avatar partner-photo" [src]="partner.photoUrl" alt="" loading="lazy">
+            } @else {
+              <div class="partner-avatar" aria-hidden="true">{{ getInitials(partner.name) }}</div>
+            }
+            <div class="partner-info">
+              <h4>{{ partner.name }}</h4>
+            </div>
+            <div class="chat-arrow" aria-hidden="true">→</div>
+          </a>
+        }
+      </div>
+    }
 
   </div>
 </section>

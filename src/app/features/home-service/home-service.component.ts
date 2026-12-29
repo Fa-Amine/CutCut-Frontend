@@ -706,7 +706,7 @@ export class HomeServiceComponent
       // Bound concurrency; each success/error is shown separately. No automatic retries.
       takeWhile(() => Date.now() < startedAt + REQUEST_TTL),
       mergeMap(target => (Date.now() >= startedAt + REQUEST_TTL
-        ? of<ChatMessage | null>(null) : this.chat.sendMessage(id, target.id, content).pipe(timeout(15000))).pipe(
+        ? of<ChatMessage | null>(null) : this.chat.sendMessage(target.id, content).pipe(timeout(15000))).pipe(
         map(message => ({ target, messageId: message?.id, state: message ? 'sent' as const : 'failed' as const })),
         catchError(() => of({ target, messageId: undefined, state: 'failed' as const })),
       ), 3),

@@ -2,67 +2,115 @@
 
   <!-- HEADER -->
   <div class="chat-header">
-    <a [routerLink]="sessionService.isBarber() ? ['/barber/messages'] : ['/barbers', partnerId()]" class="back-btn">←</a>
-    <div class="chat-partner-info">
-      <div class="partner-avatar">{{ partnerName().charAt(0).toUpperCase() }}</div>
-      <div>
-        <h3>{{ partnerName() }}</h3>
-        <span class="online-status">{{ langService.t().online }}</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- ✅ MESSAGES avec #messagesContainer -->
-  <div class="messages-container" #messagesContainer>
-
-    <div *ngIf="isLoading()" class="loading-msgs">
-      <p>{{ langService.t().loadingChat }}</p>
-    </div>
-
-    <div *ngIf="!isLoading() && messages().length === 0" class="empty-chat">
-      <span>💬</span>
-      <p>{{ langService.t().startConversation }} {{ partnerName() }}</p>
-    </div>
-
-    <div *ngFor="let msg of messages(); let i = index">
-
-      <!-- Date separator -->
-      <div class="date-separator"
-        *ngIf="i === 0 || formatDate(msg.sentAt) !== formatDate(messages()[i-1].sentAt)">
-        <span>{{ formatDate(msg.sentAt) }}</span>
-      </div>
-
-      <!-- Message -->
-      <div class="message-wrapper" [class.my-message]="isMyMessage(msg)">
-        <div class="message-bubble" [class.mine]="isMyMessage(msg)">
-          <p>{{ msg.content }}</p>
-          <span class="msg-time">
-            {{ formatTime(msg.sentAt) }}
-            <span *ngIf="isMyMessage(msg)" class="read-status">
-              {{ msg.read ? '✓✓' : '✓' }}
-            </span>
-          </span>
+    <a [routerLink]="sessionService.isBarber() ? ['/barber/messages'] : ['/barbers', partnerId()]"
+      class="back-btn" aria-label="Retour">←</a>
+    @if (!sessionRequired()) {
+      <div class="chat-partner-info">
+        <div class="partner-avatar" aria-hidden="true">{{ (partnerName() || '?').charAt(0).toUpperCase() }}</div>
+        <div>
+          <h3>{{ partnerName() }}</h3>
+          @if (wsService.authFailed()) {
+            <span class="realtime-status warn" role="status">Temps réel interrompu : reconnectez-vous.</span>
+          }
         </div>
       </div>
+    }
+  </div>
+
+  @if (sessionRequired()) {
+    <div class="session-required" data-testid="chat-session-required" role="status">
+      <p>Session absente ou expirée : reconnectez-vous pour accéder à vos messages.</p>
+      <button type="button" class="reconnect-btn" (click)="reconnect()">Se reconnecter</button>
+    </div>
+  } @else {
+    @if (loadError()) {
+      <div class="load-error" [class.compact]="messages().length > 0" role="status" aria-live="polite" data-testid="chat-load-error">
+        <p>{{ loadError() }}</p>
+        @if (loadErrorRetryable()) {
+          @if (!loadedOnce()) {
+            <p id="chat-send-blocked" class="load-error-hint">L'envoi sera possible une fois la conversation chargée.</p>
+          }
+          <button type="button" class="reconnect-btn" (click)="retryLoad()"
+            [disabled]="isLoading()" [attr.aria-busy]="isLoading()" data-testid="chat-retry">
+            {{ isLoading() ? 'Chargement…' : 'Réessayer' }}
+          </button>
+        }
+      </div>
+    }
+
+    <div class="messages-container" #messagesContainer aria-live="polite" aria-relevant="additions">
+
+      @if (isLoading() && messages().length === 0) {
+        <div class="loading-msgs" role="status">
+          <p>{{ langService.t().loadingChat }}</p>
+        </div>
+      }
+
+      @if (!isLoading() && !loadError() && messages().length === 0) {
+        <div class="empty-chat">
+          <span aria-hidden="true">💬</span>
+          <p>{{ langService.t().startConversation }} {{ partnerName() }}</p>
+        </div>
+      }
+
+      @for (msg of messages(); track msg.id; let i = $index) {
+        <div>
+          @if (i === 0 || formatDate(msg.sentAt) !== formatDate(messages()[i - 1].sentAt)) {
+            <div class="date-separator">
+              <span>{{ formatDate(msg.sentAt) }}</span>
+            </div>
+          }
+
+          <div class="message-wrapper" [class.my-message]="isMyMessage(msg)"
+            data-testid="chat-message" [attr.data-id]="msg.id">
+            <div class="message-bubble" [class.mine]="isMyMessage(msg)">
+              <p>{{ msg.content }}</p>
+              <span class="msg-time">
+                {{ formatTime(msg.sentAt) }}
+                @if (isMyMessage(msg)) {
+                  <span class="read-status" [attr.aria-label]="msg.read ? 'Lu' : 'Envoyé'">
+                    {{ msg.read ? '✓✓' : '✓' }}
+                  </span>
+                }
+              </span>
+            </div>
+          </div>
+        </div>
+      }
+
     </div>
 
-  </div>
-
-  <!-- INPUT -->
-  <div class="chat-input-bar">
-    <textarea
-      [(ngModel)]="newMessage"
-      [placeholder]="langService.t().writeMessage"
-      rows="1"
-      (keydown)="onKeyPress($event)"
-      [disabled]="isSending()"
-      class="message-input">
-    </textarea>
-    <button class="send-btn"
-      (click)="sendMessage()"
-      [disabled]="!newMessage().trim() || isSending()">
-      {{ isSending() ? '...' : '➤' }}
-    </button>
-  </div>
+    <!-- INPUT -->
+    <div class="chat-input-bar">
+      <div class="input-column">
+        <textarea
+          [(ngModel)]="newMessage"
+          [placeholder]="langService.t().writeMessage"
+          aria-label="Votre message"
+          rows="1"
+          [attr.maxlength]="maxLength"
+          (keydown)="onKeyPress($event)"
+          [readonly]="isSending()"
+          [attr.aria-describedby]="sendError() ? 'chat-send-error' : (loadErrorRetryable() && !loadedOnce() ? 'chat-send-blocked' : null)"
+          data-testid="chat-input"
+          class="message-input">
+        </textarea>
+        <div class="input-meta">
+          <p id="chat-send-error" class="chat-error" role="status" aria-live="polite" data-testid="chat-error">{{ sendError() }}</p>
+          @if (remaining() <= 100) {
+            <span class="char-count">{{ remaining() }}</span>
+          }
+        </div>
+      </div>
+      <button type="button" class="send-btn"
+        (click)="sendMessage()"
+        [disabled]="!canSend()"
+        [attr.aria-busy]="isSending()"
+        [attr.aria-label]="isSending() ? 'Envoi en cours' : 'Envoyer le message'"
+        data-testid="chat-send">
+        {{ isSending() ? '...' : '➤' }}
+      </button>
+    </div>
+  }
 
 </div>
